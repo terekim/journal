@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #f6f1e7;
+  --paper-raised: #fdfaf3;
+  --ink: #2b2520;
+  --ink-soft: #7a6f63;
+  --line: #e2d9c8;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-raised: var(--paper-raised);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-line: var(--line);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.letter {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  line-height: 1.75;
+}
+
+.letter p + p {
+  margin-top: 1.1em;
+}
