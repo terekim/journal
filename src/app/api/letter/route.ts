@@ -46,5 +46,11 @@ export async function POST(request: Request) {
   if (!result.ok) {
     return Response.json({ error: result.error }, { status: result.status });
   }
-  return Response.json({ letter: result.letter, promptVersion: result.promptVersion });
+  return Response.json({
+    letter: result.letter,
+    promptVersion: result.promptVersion,
+    ...("brief" in result && "survivors" in result
+      ? { brief: result.brief, survivors: result.survivors }
+      : {}),
+  });
 }

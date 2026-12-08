@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 // A correspondence: the entry, then letters and replies, oldest first.
-type Turn = { role: "letter" | "reply"; text: string };
+type Turn = { role: "letter" | "reply"; text: string; brief?: unknown };
 
 type Form = "letter" | "haiku";
 
@@ -92,7 +92,7 @@ export default function LetterLab() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
-      return data as { letter: string; promptVersion: string };
+      return data as { letter: string; promptVersion: string; brief?: unknown };
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
       return null;
@@ -111,7 +111,7 @@ export default function LetterLab() {
       startedAt: new Date().toISOString(),
       promptVersion: data.promptVersion,
       entry,
-      thread: [{ role: "letter", text: data.letter }],
+      thread: [{ role: "letter", text: data.letter, brief: data.brief }],
       kept: false,
     };
     persist([c, ...all]);
@@ -122,11 +122,15 @@ export default function LetterLab() {
   async function sendReply() {
     if (!current) return;
     const thread: Turn[] = [...current.thread, { role: "reply", text: reply.trim() }];
-    const data = await request({ entry: current.entry, thread, form: current.form ?? "letter" });
+    const data = await request({
+      entry: current.entry,
+      thread: thread.map(({ role, text }) => ({ role, text })),
+      form: current.form ?? "letter",
+    });
     if (!data) return;
     update(current.id, (c) => ({
       ...c,
-      thread: [...thread, { role: "letter", text: data.letter }],
+      thread: [...thread, { role: "letter", text: data.letter, brief: data.brief }],
     }));
     setReply("");
   }

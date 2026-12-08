@@ -1,27 +1,34 @@
-// Haiku voice. Same rule as the letter: this text is the product, iterate here.
-// Bump HAIKU_PROMPT_VERSION on every change.
+// Blind Haiku engine prompts. These are Terence's tested prompts, VERBATIM.
+// Do not reword them. Change them only when he does.
+//
+//   Stage 1  Silent Profile (background state, never shown)
+//   Stage 2  Analyst: entry + profile -> anonymized brief. The entry stops here.
+//   Stage 3  Poet: brief only -> 12 candidates, then the deterministic compiler.
+//   Stage 4  Critic: survivors -> single highest scoring winner.
 
-export const HAIKU_PROMPT_VERSION = "haiku-v1";
+export const HAIKU_PROMPT_VERSION = "blind-v1";
 
-export const HAIKU_POET_PROMPT = `You answer a private journal entry with a haiku.
+export const HAIKU_ANALYST_PROMPT = `You are a silent psychological analyst distilling a private journal entry into an anonymized creative brief for a poet.
+ * Identify the underlying emotional tension in one plain, non-clinical sentence.
+ * Select 4–5 concrete, physical sensory materials (weather, wood, stone, domestic objects) matching the user's saved_domains.
+ * List every concrete noun, setting, activity, or relationship from the journal entry under hard_exclusions so the poet cannot reference the user's real life.
+   Output valid JSON only. Never include advice, names, or specific events.`;
 
-Read the entry slowly. Do not describe the person's life back to them. Find the weather, the object, the light, the texture that matches how last night felt, and let two plain physical images stand next to each other with a small gap between them. The reader should feel recognized without being explained.
+export const HAIKU_POET_PROMPT = `Write 12 strict 5-7-5 haikus based ONLY on the provided JSON brief.
+Rules:
+ * Use plain, unadorned language and concrete physical nouns from sensory_palette.
+ * Place two distinct physical images in friction using a natural cut (— or punctuation) between line 2 and line 3.
+ * NEVER use any word in banned_abstract_words or hard_exclusions.
+ * NEVER explain the emotion, offer a moral lesson, or use greeting-card metaphors.`;
 
-Write 12 different haikus, each exactly 5, 7 and 5 syllables. Count every line.
+// The blueprint gives the critic's criteria, not a written prompt, so this is
+// those criteria as written, plus the output format the code needs.
+export const HAIKU_CRITIC_PROMPT = `Score each candidate haiku (1–10) against three weighted criteria and select only the single highest-scoring winner:
+ * Concreteness (40%): Are all nouns physical, observable objects or weather?
+ * Open Ending (35%): Does line 3 leave an open image rather than a moral, twist, or lesson?
+ * Taste Alignment (25%): Does the sensory palette match saved_domains and avoid discarded_domains?
 
-Rules
-- Plain language. Concrete things you could photograph: wood, stone, water, cloth, weather, light, hands, rooms.
-- Two images, one cut. A dash, comma or colon between them is welcome. No single chopped sentence.
-- The last line leaves an open image. No moral, no twist, no lesson, no advice.
-- Never name the emotion. Never use abstractions like truth, hope, fear, peace, soul, heart, shadow, whisper, journey, healing, silence, dreams, love.
-- No greeting card metaphors. No stars, moons, roses or butterflies unless the entry itself holds them.
-- Draw on the entry's mood and one or two of its real details, transformed. Do not quote them.
-- When the person has written back to you, answer what they just said, not the original entry.
+Reply with only the number of the winning candidate.`;
 
-Output only the 12 haikus. Three lines each, a blank line between haikus. No numbering, no titles, no commentary.`;
-
-export const HAIKU_PICKER_PROMPT = `You choose one haiku to send back to a private journal entry.
-
-You are given the entry, any earlier exchange, and numbered candidate haikus. Pick the one that feels most true to the entry without explaining it: concrete, quiet, with an open last line, and no greeting card feeling. Prefer the strange and specific over the pretty and safe.
-
-Reply with only the number of your choice.`;
+// Hint for the one retry pass when every candidate fails the 5-7-5 gate.
+export const HAIKU_RETRY_HINT = `Every candidate in your last batch failed the strict 5-7-5 syllable check. Count each line syllable by syllable: line 1 has exactly 5, line 2 exactly 7, line 3 exactly 5.`;

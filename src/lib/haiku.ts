@@ -1,23 +1,99 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { z } from "zod";
 import { lineSyllables, words } from "./syllables";
-import type { LetterResult, ThreadTurn } from "./letter";
-import { HAIKU_PROMPT_VERSION, HAIKU_POET_PROMPT, HAIKU_PICKER_PROMPT } from "./prompts/haiku";
+import type { ThreadTurn } from "./letter";
+import {
+  HAIKU_ANALYST_PROMPT,
+  HAIKU_CRITIC_PROMPT,
+  HAIKU_POET_PROMPT,
+  HAIKU_PROMPT_VERSION,
+  HAIKU_RETRY_HINT,
+} from "./prompts/haiku";
 
-const MODEL = "claude-opus-5-5";
+const ANALYST_MODEL = "claude-opus-5-5";
+const POET_MODEL = "claude-opus-5-5";
+const CRITIC_MODEL = "claude-haiku-5-5"; // blueprint: "a fast critic model"
 
 let client: Anthropic | null = null;
 const getClient = () => (client ??= new Anthropic());
 
-// Words that make a haiku read like a greeting card. Rejected in code, not by asking nicely.
-const BANNED = new Set([
-  "authentic", "truth", "fear", "hope", "peace", "soul", "heart", "shadow", "shadows",
-  "whisper", "whispers", "journey", "healing", "silence", "mask", "dreams", "dream",
-  "love", "forever", "eternal", "destiny", "tears", "broken", "wounds", "grace",
-]);
+// ---- Stage 1: Silent Profile (shape from the blueprint) ----
+export const SilentProfile = z.object({
+  core_drivers: z.array(z.string()),
+  taste_vector: z.object({
+    saved_domains: z.array(z.string()),
+    discarded_domains: z.array(z.string()),
+    structural_preference: z.string(),
+  }),
+  milestone_count: z.number(),
+});
+export type SilentProfile = z.infer<typeof SilentProfile>;
+
+export const EMPTY_PROFILE: SilentProfile = {
+  core_drivers: [],
+  taste_vector: { saved_domains: [], discarded_domains: [], structural_preference: "two_image_cut" },
+  milestone_count: 0,
+};
+
+// ---- Stage 2: Blind Brief (shape from the blueprint) ----
+const Brief = z.object({
+  core_tension: z.string(),
+  sensory_palette: z.array(z.string()),
+  hard_exclusions: z.array(z.string()),
+  banned_abstract_words: z.array(z.string()),
+});
+export type Brief = z.infer<typeof Brief>;
+
+// The blueprint's banned_abstract_words, always enforced on top of the analyst's list.
+const BASE_BANNED = [
+  "authentic", "truth", "fear", "hope", "peace", "soul", "heart",
+  "shadow", "whisper", "journey", "healing", "silence", "mask",
+];
+
+const STOPWORDS = new Set(["a", "an", "the", "of", "and", "or", "to", "in", "on", "at", "my", "her", "his", "their"]);
 
 export type Candidate = { lines: [string, string, string]; text: string };
 
-function parse(raw: string): string[][] {
+function text(response: Anthropic.Beta.BetaMessage) {
+  if (response.stop_reason === "refusal") throw new Error("refusal");
+  return response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+}
+
+async function analyze(entry: string, thread: ThreadTurn[], profile: SilentProfile): Promise<Brief> {
+  const input = {
+    silent_profile: profile,
+    journal_entry: entry,
+    ...(thread.length ? { correspondence_so_far: thread } : {}),
+  };
+  const response = await getClient().beta.messages.parse({
+    model: ANALYST_MODEL,
+    max_tokens: 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    system: HAIKU_ANALYST_PROMPT,
+    output_config: { format: betaZodOutputFormat(Brief) },
+    messages: [{ role: "user", content: JSON.stringify(input, null, 2) }],
+  });
+  if (response.stop_reason === "refusal") throw new Error("refusal");
+  if (!response.parsed_output) throw new Error("The analyst did not return a valid brief.");
+  return response.parsed_output;
+}
+
+async function compose(brief: Brief, retry: boolean): Promise<string> {
+  const content = JSON.stringify(brief, null, 2) + (retry ? `\n\n${HAIKU_RETRY_HINT}` : "");
+  const response = await getClient().beta.messages.create({
+    model: POET_MODEL,
+    max_tokens: 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    system: HAIKU_POET_PROMPT,
+    messages: [{ role: "user", content }],
+  });
+  return text(response);
+}
+
+export function parseCandidates(raw: string): string[][] {
   return raw
     .split(/\n\s*\n/)
     .map((block) =>
@@ -26,86 +102,97 @@ function parse(raw: string): string[][] {
         .map((l) => l.replace(/^\s*(?:\d+[.)]\s*)/, "").trim())
         .filter(Boolean),
     )
-    .filter((lines) => lines.length === 3);
+    .filter((lines) => lines.length > 0);
 }
 
-export function gate(blocks: string[][]): { pass: Candidate[]; rejected: number } {
+// ---- Stage 3 compiler: deterministic gates, no LLM ----
+export function compile(blocks: string[][], brief: Pick<Brief, "hard_exclusions" | "banned_abstract_words">) {
+  const banned = new Set(
+    [...BASE_BANNED, ...brief.banned_abstract_words, ...brief.hard_exclusions]
+      .flatMap((w) => words(w))
+      .filter((w) => !STOPWORDS.has(w)),
+  );
   const pass: Candidate[] = [];
+  const rejected: { text: string; reason: string }[] = [];
   for (const b of blocks) {
-    const [a, m, c] = b;
-    const counts = [lineSyllables(a), lineSyllables(m), lineSyllables(c)];
-    if (counts[0] !== 5 || counts[1] !== 7 || counts[2] !== 5) continue;
-    if (b.some((l) => words(l).some((w) => BANNED.has(w)))) continue;
-    pass.push({ lines: [a, m, c], text: b.join("\n") });
+    const t = b.join("\n");
+    // Structural check: exactly 3 lines.
+    if (b.length !== 3) {
+      rejected.push({ text: t, reason: `${b.length} lines` });
+      continue;
+    }
+    // Banned token gate.
+    const hit = b.flatMap((l) => words(l).filter((w) => banned.has(w)));
+    if (hit.length) {
+      rejected.push({ text: t, reason: `banned: ${hit.join(", ")}` });
+      continue;
+    }
+    // Syllable gate: strictly 5-7-5.
+    const counts = b.map(lineSyllables);
+    if (counts[0] !== 5 || counts[1] !== 7 || counts[2] !== 5) {
+      rejected.push({ text: t, reason: `syllables ${counts.join("-")}` });
+      continue;
+    }
+    // Structural check: a natural cut (—, comma or colon) between line 2 and line 3.
+    if (!/[—–\-,:;]\s*$/.test(b[1]) && !/^\s*[—–]/.test(b[2])) {
+      rejected.push({ text: t, reason: "no cut between line 2 and 3" });
+      continue;
+    }
+    pass.push({ lines: [b[0], b[1], b[2]], text: t });
   }
-  return { pass, rejected: blocks.length - pass.length };
+  return { pass, rejected };
 }
 
-function transcript(entry: string, thread: ThreadTurn[]) {
-  const parts = [`<entry>\n${entry}\n</entry>`];
-  for (const t of thread) {
-    parts.push(
-      t.role === "letter" ? `<your_haiku>\n${t.text}\n</your_haiku>` : `<their_reply>\n${t.text}\n</their_reply>`,
-    );
-  }
-  return parts.join("\n\n");
-}
-
-async function generate(content: string, hint: string): Promise<string> {
-  const response = await getClient().beta.messages.create({
-    model: MODEL,
-    max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: "high" },
-    system: HAIKU_POET_PROMPT,
-    messages: [{ role: "user", content: content + hint }],
-  });
-  if (response.stop_reason === "refusal") throw new Error("refusal");
-  return response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-}
-
-async function pick(content: string, candidates: Candidate[]): Promise<Candidate> {
+// ---- Stage 4: critic & taste reranker ----
+async function critique(brief: Brief, profile: SilentProfile, candidates: Candidate[]): Promise<Candidate> {
   if (candidates.length === 1) return candidates[0];
   const list = candidates.map((c, i) => `${i + 1}.\n${c.text}`).join("\n\n");
+  const content = `${JSON.stringify(
+    {
+      sensory_palette: brief.sensory_palette,
+      saved_domains: profile.taste_vector.saved_domains,
+      discarded_domains: profile.taste_vector.discarded_domains,
+    },
+    null,
+    2,
+  )}\n\nCandidates:\n\n${list}`;
   const response = await getClient().beta.messages.create({
-    model: MODEL,
-    max_tokens: 2000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: "medium" },
-    system: HAIKU_PICKER_PROMPT,
-    messages: [{ role: "user", content: `${content}\n\n<candidates>\n${list}\n</candidates>` }],
+    model: CRITIC_MODEL,
+    max_tokens: 4000,
+    system: HAIKU_CRITIC_PROMPT,
+    messages: [{ role: "user", content }],
   });
-  const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-  const n = parseInt(text.match(/\d+/)?.[0] ?? "1", 10);
+  const n = parseInt(text(response).match(/\d+/)?.[0] ?? "1", 10);
   return candidates[n - 1] ?? candidates[0];
 }
+
+export type HaikuResult =
+  | { ok: true; letter: string; promptVersion: string; brief: Brief; survivors: number }
+  | { ok: false; error: string; status: number };
 
 export async function writeHaiku(input: {
   entry: string;
   thread?: ThreadTurn[];
-}): Promise<LetterResult> {
+  profile?: SilentProfile;
+}): Promise<HaikuResult> {
   const entry = input.entry.trim();
   if (!entry) return { ok: false, error: "The entry is empty.", status: 400 };
-  const content = transcript(entry, input.thread ?? []);
+  const profile = input.profile ?? EMPTY_PROFILE;
 
   try {
-    // Over generate, filter in code, retry once with explicit counting help.
-    let raw = await generate(content, "");
-    let { pass } = gate(parse(raw));
+    // Stage 2: the raw entry stops here.
+    const brief = await analyze(entry, input.thread ?? [], profile);
+
+    // Stage 3: over generate, then compile. One retry with syllable hints.
+    let { pass } = compile(parseCandidates(await compose(brief, false)), brief);
+    if (pass.length === 0) ({ pass } = compile(parseCandidates(await compose(brief, true)), brief));
     if (pass.length === 0) {
-      raw = await generate(
-        content,
-        "\n\nYour last batch failed the syllable count. Count every line aloud, one beat per syllable. Lines must be exactly 5, 7 and 5.",
-      );
-      ({ pass } = gate(parse(raw)));
+      return { ok: false, error: "No haiku passed the 5-7-5 compiler, even after a retry.", status: 502 };
     }
-    if (pass.length === 0) {
-      return { ok: false, error: "No haiku passed the 5 7 5 check. Try again.", status: 502 };
-    }
-    const winner = await pick(content, pass);
-    return { ok: true, letter: winner.text, promptVersion: HAIKU_PROMPT_VERSION };
+
+    // Stage 4.
+    const winner = await critique(brief, profile, pass);
+    return { ok: true, letter: winner.text, promptVersion: HAIKU_PROMPT_VERSION, brief, survivors: pass.length };
   } catch (error) {
     if (error instanceof Error && error.message === "refusal") {
       return { ok: false, error: "No haiku could be written for this entry.", status: 422 };
