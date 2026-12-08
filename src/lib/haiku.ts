@@ -22,6 +22,7 @@ import {
   HAIKU_MESSAGE_PROMPT_VERSION,
   POET_MESSAGE_ADDITION,
 } from "./prompts/haiku-message-draft";
+import { ANALYST_TURN_ADDITION, HAIKU_TURN_PROMPT_VERSION, MODES, POET_TURN_ADDITION } from "./prompts/haiku-turn-draft";
 
 const ANALYST_MODEL = "claude-opus-5-5";
 const POET_MODEL = "claude-opus-5-5";
@@ -59,13 +60,34 @@ const Brief = z.object({
 const BriefAnchor = Brief.extend({ anchor: z.enum(ANCHORS) });
 // Experiment only (variant "message"): the same brief plus the message for the poet.
 const BriefMessage = Brief.extend({ message: z.string() });
-export type Brief = z.infer<typeof Brief> & { anchor?: (typeof ANCHORS)[number]; message?: string };
-export type Variant = "anchor" | "message";
+// Experiment only (variant "turn"): crisis flag, mode, and seen/turn for the poet.
+const BriefTurn = Brief.extend({ crisis: z.boolean(), mode: z.enum(MODES), seen: z.string(), turn: z.string() });
+export type Brief = z.infer<typeof Brief> & {
+  anchor?: (typeof ANCHORS)[number];
+  message?: string;
+  crisis?: boolean;
+  mode?: (typeof MODES)[number];
+  seen?: string;
+  turn?: string;
+};
+export type Variant = "anchor" | "message" | "turn";
 
-const ANALYST_ADDITION: Record<Variant, string> = { anchor: ANALYST_ANCHOR_ADDITION, message: ANALYST_MESSAGE_ADDITION };
-const POET_ADDITION: Record<Variant, string> = { anchor: POET_ANCHOR_ADDITION, message: POET_MESSAGE_ADDITION };
-const BRIEF_SCHEMA = { anchor: BriefAnchor, message: BriefMessage };
-const VERSION: Record<Variant, string> = { anchor: HAIKU_ANCHOR_PROMPT_VERSION, message: HAIKU_MESSAGE_PROMPT_VERSION };
+const ANALYST_ADDITION: Record<Variant, string> = {
+  anchor: ANALYST_ANCHOR_ADDITION,
+  message: ANALYST_MESSAGE_ADDITION,
+  turn: ANALYST_TURN_ADDITION,
+};
+const POET_ADDITION: Record<Variant, string> = {
+  anchor: POET_ANCHOR_ADDITION,
+  message: POET_MESSAGE_ADDITION,
+  turn: POET_TURN_ADDITION,
+};
+const BRIEF_SCHEMA = { anchor: BriefAnchor, message: BriefMessage, turn: BriefTurn };
+const VERSION: Record<Variant, string> = {
+  anchor: HAIKU_ANCHOR_PROMPT_VERSION,
+  message: HAIKU_MESSAGE_PROMPT_VERSION,
+  turn: HAIKU_TURN_PROMPT_VERSION,
+};
 
 // The blueprint's banned_abstract_words, always enforced on top of the analyst's list.
 const BASE_BANNED = [
@@ -100,10 +122,14 @@ async function analyze(entry: string, profile: SilentProfile, variant?: Variant)
 
 async function compose(brief: Brief, retry: boolean, variant?: Variant): Promise<string> {
   // Variant "message": the poet sees only the message, palette and banned words.
+  // Variant "turn": mode, seen, turn, palette, and only the base banned words
+  // (the analyst's own list can name the tension; the compiler still enforces it).
   const forPoet =
     variant === "message"
       ? { message: brief.message, sensory_palette: brief.sensory_palette, banned_abstract_words: brief.banned_abstract_words }
-      : brief;
+      : variant === "turn"
+        ? { mode: brief.mode, seen: brief.seen, turn: brief.turn, sensory_palette: brief.sensory_palette, banned_abstract_words: BASE_BANNED }
+        : brief;
   const content = JSON.stringify(forPoet, null, 2) + (retry ? `\n\n${HAIKU_RETRY_HINT}` : "");
   const response = await getClient().beta.messages.create({
     model: POET_MODEL,
@@ -201,7 +227,7 @@ async function critique(brief: Brief, profile: SilentProfile, candidates: Candid
 
 export type HaikuResult =
   | { ok: true; letter: string; promptVersion: string; brief: Brief; survivors: number }
-  | { ok: false; error: string; status: number };
+  | { ok: false; error: string; status: number; brief?: Brief };
 
 export async function writeHaiku(input: {
   entry: string;
@@ -216,6 +242,10 @@ export async function writeHaiku(input: {
     // Stage 2: the raw entry stops here.
     const { variant } = input;
     const brief = await analyze(entry, profile, variant);
+    // Variant "turn": a crisis entry gets no haiku. What the card says instead is Terence's call.
+    if (variant === "turn" && brief.crisis) {
+      return { ok: false, error: "Crisis flagged: no haiku written.", status: 422, brief };
+    }
     const extra = variant === "anchor" ? { words: HOPE_CLICHES, phrases: HOPE_CLICHE_PHRASES } : undefined;
 
     // Stage 3: over generate, then compile. One retry with syllable hints.
