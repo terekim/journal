@@ -2,6 +2,15 @@
 
 Decided by Terence on 2026-12-08. Each haiku card has a picture on the back (haiga: a poem paired with a painting).
 
+## Update 2026-12-08: matched museum art rejected
+
+Terence tried the Haiga Cards prototype. The haiku works: it makes you picture its images. Matched museum art does not: "the art is not the haiku", so the card shows two different things merged into one object, which is confusing. Decisions:
+- It is either or. A haiku card's picture must show the haiku's own images, which means drawing it (the trained model route), not matching existing art.
+- "One painting a day" (recommending real art from a mood or entry) is a separate product idea, parked. Its value exchange is weaker: people share more about themselves in exchange for original work, not for a database pick.
+- Ownership ideas for the card: sign it with PenGPT, date it, write notes on it.
+
+The sections below are kept as the record of what was tested.
+
 ## Roadmap
 
 1. **Now, MVP and testing:** a curated library of real public domain prints. Test how the cards land. This may be what launches.
