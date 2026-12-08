@@ -9,7 +9,7 @@ export type LetterResult =
 
 let client: Anthropic | null = null;
 function getClient() {
-  client ??= new Anthropic();
+  client ??= new Anthropic({ apiKey: process.env.JOURNAL_ANTHROPIC_KEY ?? process.env.ANTHROPIC_API_KEY });
   return client;
 }
 
@@ -81,7 +81,7 @@ export async function writeLetter(input: {
     if (error instanceof Anthropic.AuthenticationError) {
       return {
         ok: false,
-        error: "No working Anthropic API key. Set ANTHROPIC_API_KEY.",
+        error: "No working Anthropic API key. Set JOURNAL_ANTHROPIC_KEY or ANTHROPIC_API_KEY.",
         status: 500,
       };
     }
@@ -94,7 +94,7 @@ export async function writeLetter(input: {
     if (error instanceof Error && /api key|apiKey|authToken/i.test(error.message)) {
       return {
         ok: false,
-        error: "No Anthropic API key found. Set ANTHROPIC_API_KEY.",
+        error: "No Anthropic API key found. Set JOURNAL_ANTHROPIC_KEY or ANTHROPIC_API_KEY.",
         status: 500,
       };
     }

@@ -15,7 +15,7 @@ const POET_MODEL = "claude-opus-5-5";
 const CRITIC_MODEL = "claude-haiku-5-5"; // blueprint: "a fast critic model"
 
 let client: Anthropic | null = null;
-const getClient = () => (client ??= new Anthropic());
+const getClient = () => (client ??= new Anthropic({ apiKey: process.env.JOURNAL_ANTHROPIC_KEY ?? process.env.ANTHROPIC_API_KEY }));
 
 // ---- Stage 1: Silent Profile (shape from the blueprint) ----
 export const SilentProfile = z.object({
@@ -192,7 +192,7 @@ export async function writeHaiku(input: {
       return { ok: false, error: "No haiku could be written for this entry.", status: 422 };
     }
     if (error instanceof Anthropic.AuthenticationError) {
-      return { ok: false, error: "No working Anthropic API key. Set ANTHROPIC_API_KEY.", status: 500 };
+      return { ok: false, error: "No working Anthropic API key. Set JOURNAL_ANTHROPIC_KEY or ANTHROPIC_API_KEY.", status: 500 };
     }
     if (error instanceof Anthropic.RateLimitError) {
       return { ok: false, error: "Rate limited. Try again in a moment.", status: 429 };
@@ -201,7 +201,7 @@ export async function writeHaiku(input: {
       return { ok: false, error: `API error ${error.status}: ${error.message}`, status: 502 };
     }
     if (error instanceof Error && /api key|apiKey|authToken/i.test(error.message)) {
-      return { ok: false, error: "No Anthropic API key found. Set ANTHROPIC_API_KEY.", status: 500 };
+      return { ok: false, error: "No Anthropic API key found. Set JOURNAL_ANTHROPIC_KEY or ANTHROPIC_API_KEY.", status: 500 };
     }
     throw error;
   }
