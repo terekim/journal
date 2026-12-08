@@ -94,6 +94,8 @@ export function parseCandidates(raw: string): string[][] {
     .map((block) =>
       block
         .split("\n")
+        // Drop number labels on their own line, plain or markdown ("1.", "**1**", "**1.**").
+        .filter((l) => !/^[\s*_#]*\d+[.)]?[\s*_]*$/.test(l))
         .map((l) => l.replace(/^\s*(?:\d+[.)]\s*)/, "").trim())
         .filter(Boolean),
     )
