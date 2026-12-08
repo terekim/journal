@@ -9,6 +9,14 @@ import {
   HAIKU_PROMPT_VERSION,
   HAIKU_RETRY_HINT,
 } from "./prompts/haiku";
+import {
+  ANALYST_ANCHOR_ADDITION,
+  ANCHORS,
+  HAIKU_ANCHOR_PROMPT_VERSION,
+  HOPE_CLICHE_PHRASES,
+  HOPE_CLICHES,
+  POET_ANCHOR_ADDITION,
+} from "./prompts/haiku-anchor-draft";
 
 const ANALYST_MODEL = "claude-opus-5-5";
 const POET_MODEL = "claude-opus-5-5";
@@ -42,7 +50,10 @@ const Brief = z.object({
   hard_exclusions: z.array(z.string()),
   banned_abstract_words: z.array(z.string()),
 });
-export type Brief = z.infer<typeof Brief>;
+// Experiment only (variant "anchor"): the same brief plus one anchor from the draft list.
+const BriefAnchor = Brief.extend({ anchor: z.enum(ANCHORS) });
+export type Brief = z.infer<typeof Brief> & { anchor?: (typeof ANCHORS)[number] };
+export type Variant = "anchor";
 
 // The blueprint's banned_abstract_words, always enforced on top of the analyst's list.
 const BASE_BANNED = [
@@ -59,15 +70,15 @@ function text(response: Anthropic.Beta.BetaMessage) {
   return response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
 }
 
-async function analyze(entry: string, profile: SilentProfile): Promise<Brief> {
+async function analyze(entry: string, profile: SilentProfile, variant?: Variant): Promise<Brief> {
   const input = { silent_profile: profile, journal_entry: entry };
   const response = await getClient().beta.messages.parse({
     model: ANALYST_MODEL,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    system: HAIKU_ANALYST_PROMPT,
-    output_config: { format: betaZodOutputFormat(Brief) },
+    system: variant === "anchor" ? HAIKU_ANALYST_PROMPT + ANALYST_ANCHOR_ADDITION : HAIKU_ANALYST_PROMPT,
+    output_config: { format: betaZodOutputFormat(variant === "anchor" ? BriefAnchor : Brief) },
     messages: [{ role: "user", content: JSON.stringify(input, null, 2) }],
   });
   if (response.stop_reason === "refusal") throw new Error("refusal");
@@ -75,14 +86,14 @@ async function analyze(entry: string, profile: SilentProfile): Promise<Brief> {
   return response.parsed_output;
 }
 
-async function compose(brief: Brief, retry: boolean): Promise<string> {
+async function compose(brief: Brief, retry: boolean, variant?: Variant): Promise<string> {
   const content = JSON.stringify(brief, null, 2) + (retry ? `\n\n${HAIKU_RETRY_HINT}` : "");
   const response = await getClient().beta.messages.create({
     model: POET_MODEL,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    system: HAIKU_POET_PROMPT,
+    system: variant === "anchor" ? HAIKU_POET_PROMPT + POET_ANCHOR_ADDITION : HAIKU_POET_PROMPT,
     messages: [{ role: "user", content }],
   });
   return text(response);
@@ -103,9 +114,13 @@ export function parseCandidates(raw: string): string[][] {
 }
 
 // ---- Stage 3 compiler: deterministic gates, no LLM ----
-export function compile(blocks: string[][], brief: Pick<Brief, "hard_exclusions" | "banned_abstract_words">) {
+export function compile(
+  blocks: string[][],
+  brief: Pick<Brief, "hard_exclusions" | "banned_abstract_words">,
+  extra: { words: string[]; phrases: string[] } = { words: [], phrases: [] },
+) {
   const banned = new Set(
-    [...BASE_BANNED, ...brief.banned_abstract_words, ...brief.hard_exclusions]
+    [...BASE_BANNED, ...brief.banned_abstract_words, ...brief.hard_exclusions, ...extra.words]
       .flatMap((w) => words(w))
       .filter((w) => !STOPWORDS.has(w)),
   );
@@ -119,7 +134,11 @@ export function compile(blocks: string[][], brief: Pick<Brief, "hard_exclusions"
       continue;
     }
     // Banned token gate.
-    const hit = b.flatMap((l) => words(l).filter((w) => banned.has(w)));
+    const joined = words(b.join(" ")).join(" ");
+    const hit = [
+      ...b.flatMap((l) => words(l).filter((w) => banned.has(w))),
+      ...extra.phrases.filter((p) => ` ${joined} `.includes(` ${p} `)),
+    ];
     if (hit.length) {
       rejected.push({ text: t, reason: `banned: ${hit.join(", ")}` });
       continue;
@@ -170,6 +189,7 @@ export type HaikuResult =
 export async function writeHaiku(input: {
   entry: string;
   profile?: SilentProfile;
+  variant?: Variant;
 }): Promise<HaikuResult> {
   const entry = input.entry.trim();
   if (!entry) return { ok: false, error: "The entry is empty.", status: 400 };
@@ -177,18 +197,21 @@ export async function writeHaiku(input: {
 
   try {
     // Stage 2: the raw entry stops here.
-    const brief = await analyze(entry, profile);
+    const { variant } = input;
+    const brief = await analyze(entry, profile, variant);
+    const extra = variant === "anchor" ? { words: HOPE_CLICHES, phrases: HOPE_CLICHE_PHRASES } : undefined;
 
     // Stage 3: over generate, then compile. One retry with syllable hints.
-    let { pass } = compile(parseCandidates(await compose(brief, false)), brief);
-    if (pass.length === 0) ({ pass } = compile(parseCandidates(await compose(brief, true)), brief));
+    let { pass } = compile(parseCandidates(await compose(brief, false, variant)), brief, extra);
+    if (pass.length === 0) ({ pass } = compile(parseCandidates(await compose(brief, true, variant)), brief, extra));
     if (pass.length === 0) {
       return { ok: false, error: "No haiku passed the 5-7-5 compiler, even after a retry.", status: 502 };
     }
 
     // Stage 4.
     const winner = await critique(brief, profile, pass);
-    return { ok: true, letter: winner.text, promptVersion: HAIKU_PROMPT_VERSION, brief, survivors: pass.length };
+    const promptVersion = variant === "anchor" ? HAIKU_ANCHOR_PROMPT_VERSION : HAIKU_PROMPT_VERSION;
+    return { ok: true, letter: winner.text, promptVersion, brief, survivors: pass.length };
   } catch (error) {
     if (error instanceof Error && error.message === "refusal") {
       return { ok: false, error: "No haiku could be written for this entry.", status: 422 };
