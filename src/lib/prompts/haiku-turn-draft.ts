@@ -10,7 +10,8 @@
 
 // draft2: code picks today_setting (variety comes from code, not from bans),
 // and a crisis entry gets CRISIS_NOTE instead of a haiku.
-export const HAIKU_TURN_PROMPT_VERSION = "blind-v1+turn-draft2";
+// draft3: beauty is rarer and must be one specific moment, not a stock view.
+export const HAIKU_TURN_PROMPT_VERSION = "blind-v1+turn-draft3";
 
 // Code picks one at random per card and passes it to the analyst as today_setting.
 export const SETTINGS = [
@@ -34,7 +35,7 @@ export const ANALYST_TURN_ADDITION = `
  * Choose the mode of this morning's haiku:
    - comfort: a hard day. Acknowledge it, then turn.
    - lightness: an ordinary or tired day. Something small, easy, a little funny.
-   - beauty: a good day. No comment on the entry at all; the whole poem is one scene worth looking at.
+   - beauty: a good day, now and then (on other good days, lightness). No comment on the entry at all; the whole poem is one specific moment worth noticing, never a stock view.
    - wonder: any day, now and then. An image that leaves the reader curious, even a little puzzled.
    Not every hard day needs comfort; lightness or wonder can answer one too.
  * Write seen: how the day felt, in a few plain general words, with nothing from the entry itself (for example: "a heavy, slow day", "a day that went right").
