@@ -22,7 +22,14 @@ import {
   HAIKU_MESSAGE_PROMPT_VERSION,
   POET_MESSAGE_ADDITION,
 } from "./prompts/haiku-message-draft";
-import { ANALYST_TURN_ADDITION, HAIKU_TURN_PROMPT_VERSION, MODES, POET_TURN_ADDITION } from "./prompts/haiku-turn-draft";
+import {
+  ANALYST_TURN_ADDITION,
+  CRISIS_NOTE,
+  HAIKU_TURN_PROMPT_VERSION,
+  MODES,
+  POET_TURN_ADDITION,
+  SETTINGS,
+} from "./prompts/haiku-turn-draft";
 
 const ANALYST_MODEL = "claude-opus-5-5";
 const POET_MODEL = "claude-opus-5-5";
@@ -69,6 +76,7 @@ export type Brief = z.infer<typeof Brief> & {
   mode?: (typeof MODES)[number];
   seen?: string;
   turn?: string;
+  setting?: string;
 };
 export type Variant = "anchor" | "message" | "turn";
 
@@ -104,8 +112,8 @@ function text(response: Anthropic.Beta.BetaMessage) {
   return response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
 }
 
-async function analyze(entry: string, profile: SilentProfile, variant?: Variant): Promise<Brief> {
-  const input = { silent_profile: profile, journal_entry: entry };
+async function analyze(entry: string, profile: SilentProfile, variant?: Variant, setting?: string): Promise<Brief> {
+  const input = { silent_profile: profile, journal_entry: entry, ...(setting ? { today_setting: setting } : {}) };
   const response = await getClient().beta.messages.parse({
     model: ANALYST_MODEL,
     max_tokens: 16000,
@@ -117,7 +125,7 @@ async function analyze(entry: string, profile: SilentProfile, variant?: Variant)
   });
   if (response.stop_reason === "refusal") throw new Error("refusal");
   if (!response.parsed_output) throw new Error("The analyst did not return a valid brief.");
-  return response.parsed_output;
+  return setting ? { ...response.parsed_output, setting } : response.parsed_output;
 }
 
 async function compose(brief: Brief, retry: boolean, variant?: Variant): Promise<string> {
@@ -226,13 +234,14 @@ async function critique(brief: Brief, profile: SilentProfile, candidates: Candid
 }
 
 export type HaikuResult =
-  | { ok: true; letter: string; promptVersion: string; brief: Brief; survivors: number }
+  | { ok: true; letter: string; promptVersion: string; brief: Brief; survivors: number; crisis?: true }
   | { ok: false; error: string; status: number; brief?: Brief };
 
 export async function writeHaiku(input: {
   entry: string;
   profile?: SilentProfile;
   variant?: Variant;
+  setting?: string;
 }): Promise<HaikuResult> {
   const entry = input.entry.trim();
   if (!entry) return { ok: false, error: "The entry is empty.", status: 400 };
@@ -241,10 +250,13 @@ export async function writeHaiku(input: {
   try {
     // Stage 2: the raw entry stops here.
     const { variant } = input;
-    const brief = await analyze(entry, profile, variant);
-    // Variant "turn": a crisis entry gets no haiku. What the card says instead is Terence's call.
+    // Variant "turn": code picks the setting the palette comes from.
+    const setting =
+      variant === "turn" ? (input.setting ?? SETTINGS[Math.floor(Math.random() * SETTINGS.length)]) : undefined;
+    const brief = await analyze(entry, profile, variant, setting);
+    // Variant "turn": a crisis entry gets a plain note instead of a haiku.
     if (variant === "turn" && brief.crisis) {
-      return { ok: false, error: "Crisis flagged: no haiku written.", status: 422, brief };
+      return { ok: true, letter: CRISIS_NOTE, promptVersion: VERSION[variant], brief, survivors: 0, crisis: true };
     }
     const extra = variant === "anchor" ? { words: HOPE_CLICHES, phrases: HOPE_CLICHE_PHRASES } : undefined;
 

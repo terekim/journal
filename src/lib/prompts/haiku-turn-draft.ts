@@ -8,7 +8,23 @@
 // leave the reader curious. The poet never sees the entry, the tension or the
 // exclusions; the compiler still enforces them in code. A crisis entry gets no haiku.
 
-export const HAIKU_TURN_PROMPT_VERSION = "blind-v1+turn-draft1";
+// draft2: code picks today_setting (variety comes from code, not from bans),
+// and a crisis entry gets CRISIS_NOTE instead of a haiku.
+export const HAIKU_TURN_PROMPT_VERSION = "blind-v1+turn-draft2";
+
+// Code picks one at random per card and passes it to the analyst as today_setting.
+export const SETTINGS = [
+  "a city street", "the sea or a harbor", "a bus or a train", "a park or a garden",
+  "a market or a corner shop", "a forest or a mountain trail", "a home", "the sky and the weather",
+  "a rooftop or a balcony", "a river or a lake", "a night street", "a beach",
+] as const;
+
+// Sent instead of a haiku when the analyst flags a crisis. Plain on purpose. DRAFT for Terence to word.
+export const CRISIS_NOTE = `Last night's page was a heavy one, so no poem today. Just this: we're glad you wrote it down, and glad you're here.
+
+If it still feels that heavy, you don't have to carry it alone. Call or text 988, any hour, or tell someone you trust.
+
+If you're in danger right now, call 911.`;
 
 export const MODES = ["comfort", "lightness", "beauty", "wonder"] as const;
 
@@ -23,7 +39,7 @@ export const ANALYST_TURN_ADDITION = `
    Not every hard day needs comfort; lightness or wonder can answer one too.
  * Write seen: how the day felt, in a few plain general words, with nothing from the entry itself (for example: "a heavy, slow day", "a day that went right").
  * Write turn: another way to see it, or what to keep from it, in a few plain words, the way someone who loves this person would say it (for example: "rest is part of the work", "it will not always feel like this", "this was a good one, keep it"). It does not mirror the entry's mood.
- * Choose sensory_palette materials from modern everyday life and the natural world that can carry the turn. Not the person's own specifics, and not always a country cottage.
+ * Choose sensory_palette materials from today_setting: things anyone could see or hear there that can carry the turn. Not the person's own specifics.
  * The poet will see only mode, seen, turn and sensory_palette. The core_tension and hard_exclusions stay private.`;
 
 // Appended to HAIKU_POET_PROMPT.
