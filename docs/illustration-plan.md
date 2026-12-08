@@ -43,3 +43,7 @@ Haiga Cards: 9 cards from the Phase 1 test runs, with a switch between single in
 ## Later: our own model
 
 Fine tune an existing open image model on a curated public domain set (a LoRA, roughly 30 to 100 images per style, about 30 minutes and a few dollars on a hosted GPU service). Check the base model's license before launch. The library we build for the MVP becomes the training set, with tags that already say what each image shows.
+
+## Update 2026-12-08 (evening): drawings that depict the haiku help, every time
+
+Terence tested Claude drawn SVG ink sketches on the back of real cards in the private Haiku Journal artifact. His verdict: "the drawings are helping with all of them." They work as translation: a word he did not know (shutters, ledge) became clear once drawn. So the drawing is part of the product, not decoration, and its first job is to show literally what the haiku names, especially the last line. The SVG sketches are a stand in; the trained image model is still the goal. Users choose "Drawing" or "Text only" for the card back.
