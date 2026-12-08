@@ -5,8 +5,11 @@ import { useState } from "react";
 // A correspondence: the entry, then letters and replies, oldest first.
 type Turn = { role: "letter" | "reply"; text: string };
 
+type Form = "letter" | "haiku";
+
 type Correspondence = {
   id: string;
+  form?: Form; // missing on older saves means letter
   startedAt: string;
   promptVersion: string;
   entry: string;
@@ -29,7 +32,12 @@ function answered(c: Correspondence) {
   return c.thread.some((t) => t.role === "reply");
 }
 
-function Letter({ text }: { text: string }) {
+function Letter({ text, haiku }: { text: string; haiku?: boolean }) {
+  if (haiku) {
+    return (
+      <p className="whitespace-pre-line text-center text-2xl leading-loose">{text}</p>
+    );
+  }
   return (
     <>
       {text.split(/\n{2,}/).map((p, i) => (
@@ -44,6 +52,7 @@ function Letter({ text }: { text: string }) {
 export default function LetterLab() {
   const [name, setName] = useState(() => localStorage.getItem("letter-lab:name") ?? "");
   const [entry, setEntry] = useState("");
+  const [form, setForm] = useState<Form>("letter");
   const [reply, setReply] = useState("");
   const [all, setAll] = useState<Correspondence[]>(loadAll);
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -70,6 +79,7 @@ export default function LetterLab() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
+          form: (body as { form?: Form }).form ?? form,
           writtenAt: new Date().toLocaleString(undefined, {
             weekday: "long",
             month: "long",
@@ -97,6 +107,7 @@ export default function LetterLab() {
     if (!data) return;
     const c: Correspondence = {
       id: crypto.randomUUID(),
+      form,
       startedAt: new Date().toISOString(),
       promptVersion: data.promptVersion,
       entry,
@@ -111,7 +122,7 @@ export default function LetterLab() {
   async function sendReply() {
     if (!current) return;
     const thread: Turn[] = [...current.thread, { role: "reply", text: reply.trim() }];
-    const data = await request({ entry: current.entry, thread });
+    const data = await request({ entry: current.entry, thread, form: current.form ?? "letter" });
     if (!data) return;
     update(current.id, (c) => ({
       ...c,
@@ -145,13 +156,28 @@ export default function LetterLab() {
         <p className="text-xs uppercase tracking-[0.2em] text-ink-soft">Letter lab</p>
         <h1 className="mt-2 font-serif text-3xl">Write tonight.</h1>
         <p className="mt-2 text-ink-soft">
-          Write an entry and a letter comes back. Keep the ones you love, or write back. That is the
+          Write an entry and a letter or a haiku comes back. Keep the ones you love, or write back. That is the
           only feedback there is.
         </p>
       </header>
 
       {!current && (
         <section className="space-y-4">
+          <div className="flex gap-2" role="radiogroup" aria-label="Form of the reply">
+            {(["letter", "haiku"] as const).map((f) => (
+              <button
+                key={f}
+                role="radio"
+                aria-checked={form === f}
+                onClick={() => setForm(f)}
+                className={`rounded-full border px-4 py-1 text-sm capitalize ${
+                  form === f ? "border-ink bg-ink text-paper" : "border-line text-ink-soft"
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -196,7 +222,7 @@ export default function LetterLab() {
                   key={i}
                   className="letter rounded-sm bg-paper-raised px-8 py-10 shadow-[0_1px_3px_rgba(60,40,20,0.12),0_12px_32px_rgba(60,40,20,0.08)] sm:px-12"
                 >
-                  <Letter text={t.text} />
+                  <Letter text={t.text} haiku={current.form === "haiku"} />
                 </article>
               ) : (
                 <article key={i} className="letter ml-8 border-l-2 border-line pl-6 text-ink-soft">
@@ -217,7 +243,7 @@ export default function LetterLab() {
               <textarea
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
-                placeholder="Write back…"
+                placeholder={current.form === "haiku" ? "Write back, a line or a few…" : "Write back…"}
                 rows={5}
                 className="w-full resize-y rounded-md border border-line bg-paper-raised px-4 py-3 font-serif text-lg leading-relaxed outline-none focus:border-ink-soft"
               />
@@ -263,7 +289,9 @@ export default function LetterLab() {
                 <details>
                   <summary className="cursor-pointer text-sm">
                     <span>
-                      {[c.kept && "Kept", answered(c) && "Answered"].filter(Boolean).join(" · ")}
+                      {[c.form === "haiku" ? "Haiku" : "Letter", c.kept && "Kept", answered(c) && "Answered"]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                     <span className="text-ink-soft">
                       {" "}
@@ -282,7 +310,7 @@ export default function LetterLab() {
                             : "letter ml-6 border-l-2 border-line pl-4 text-base text-ink-soft"
                         }
                       >
-                        <Letter text={t.text} />
+                        <Letter text={t.text} haiku={c.form === "haiku"} />
                       </div>
                     ))}
                   </div>

@@ -1,4 +1,5 @@
 import { writeLetter, type ThreadTurn } from "@/lib/letter";
+import { writeHaiku } from "@/lib/haiku";
 
 const MAX_ENTRY_CHARS = 20000;
 
@@ -10,7 +11,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid JSON." }, { status: 400 });
   }
 
-  const { entry, name, writtenAt, thread } = (body ?? {}) as Record<string, unknown>;
+  const { entry, name, writtenAt, thread, form } = (body ?? {}) as Record<string, unknown>;
   if (typeof entry !== "string") {
     return Response.json({ error: "Missing entry." }, { status: 400 });
   }
@@ -32,12 +33,15 @@ export async function POST(request: Request) {
     if (!ok) return Response.json({ error: "Invalid thread." }, { status: 400 });
   }
 
-  const result = await writeLetter({
-    entry,
-    name: typeof name === "string" ? name : undefined,
-    writtenAt: typeof writtenAt === "string" ? writtenAt : undefined,
-    thread: thread as ThreadTurn[] | undefined,
-  });
+  const result =
+    form === "haiku"
+      ? await writeHaiku({ entry, thread: thread as ThreadTurn[] | undefined })
+      : await writeLetter({
+          entry,
+          name: typeof name === "string" ? name : undefined,
+          writtenAt: typeof writtenAt === "string" ? writtenAt : undefined,
+          thread: thread as ThreadTurn[] | undefined,
+        });
 
   if (!result.ok) {
     return Response.json({ error: result.error }, { status: result.status });
