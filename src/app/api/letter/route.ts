@@ -33,9 +33,13 @@ export async function POST(request: Request) {
     if (!ok) return Response.json({ error: "Invalid thread." }, { status: 400 });
   }
 
+  if (form === "haiku" && thread !== undefined) {
+    return Response.json({ error: "Haikus are not written back to." }, { status: 400 });
+  }
+
   const result =
     form === "haiku"
-      ? await writeHaiku({ entry, thread: thread as ThreadTurn[] | undefined })
+      ? await writeHaiku({ entry })
       : await writeLetter({
           entry,
           name: typeof name === "string" ? name : undefined,

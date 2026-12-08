@@ -2,7 +2,6 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { lineSyllables, words } from "./syllables";
-import type { ThreadTurn } from "./letter";
 import {
   HAIKU_ANALYST_PROMPT,
   HAIKU_CRITIC_PROMPT,
@@ -60,12 +59,8 @@ function text(response: Anthropic.Beta.BetaMessage) {
   return response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
 }
 
-async function analyze(entry: string, thread: ThreadTurn[], profile: SilentProfile): Promise<Brief> {
-  const input = {
-    silent_profile: profile,
-    journal_entry: entry,
-    ...(thread.length ? { correspondence_so_far: thread } : {}),
-  };
+async function analyze(entry: string, profile: SilentProfile): Promise<Brief> {
+  const input = { silent_profile: profile, journal_entry: entry };
   const response = await getClient().beta.messages.parse({
     model: ANALYST_MODEL,
     max_tokens: 16000,
@@ -172,7 +167,6 @@ export type HaikuResult =
 
 export async function writeHaiku(input: {
   entry: string;
-  thread?: ThreadTurn[];
   profile?: SilentProfile;
 }): Promise<HaikuResult> {
   const entry = input.entry.trim();
@@ -181,7 +175,7 @@ export async function writeHaiku(input: {
 
   try {
     // Stage 2: the raw entry stops here.
-    const brief = await analyze(entry, input.thread ?? [], profile);
+    const brief = await analyze(entry, profile);
 
     // Stage 3: over generate, then compile. One retry with syllable hints.
     let { pass } = compile(parseCandidates(await compose(brief, false)), brief);

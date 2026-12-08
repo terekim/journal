@@ -14,8 +14,9 @@ type Correspondence = {
   promptVersion: string;
   entry: string;
   thread: Turn[];
-  // The only two signals we keep: loved it (kept) or answered it.
+  // Letters: kept or answered. Haiku (blueprint): Save or Discard, no write back.
   kept: boolean;
+  discarded?: boolean;
 };
 
 const STORAGE_KEY = "letter-lab:v2";
@@ -52,7 +53,7 @@ function Letter({ text, haiku }: { text: string; haiku?: boolean }) {
 export default function LetterLab() {
   const [name, setName] = useState(() => localStorage.getItem("letter-lab:name") ?? "");
   const [entry, setEntry] = useState("");
-  const [form, setForm] = useState<Form>("letter");
+  const [form, setForm] = useState<Form>("haiku");
   const [reply, setReply] = useState("");
   const [all, setAll] = useState<Correspondence[]>(loadAll);
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -160,7 +161,7 @@ export default function LetterLab() {
         <p className="text-xs uppercase tracking-[0.2em] text-ink-soft">Letter lab</p>
         <h1 className="mt-2 font-serif text-3xl">Write tonight.</h1>
         <p className="mt-2 text-ink-soft">
-          Write an entry and a letter or a haiku comes back. Keep the ones you love, or write back. That is the
+          Write an entry and a haiku comes back. Save it to your anthology or discard it. That is the
           only feedback there is.
         </p>
       </header>
@@ -168,7 +169,7 @@ export default function LetterLab() {
       {!current && (
         <section className="space-y-4">
           <div className="flex gap-2" role="radiogroup" aria-label="Form of the reply">
-            {(["letter", "haiku"] as const).map((f) => (
+            {(["haiku", "letter"] as const).map((f) => (
               <button
                 key={f}
                 role="radio"
@@ -242,12 +243,43 @@ export default function LetterLab() {
             </p>
           )}
 
-          {!loading && lastTurn?.role === "letter" && (
+          {!loading && current.form === "haiku" && (
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              {current.kept ? (
+                <p className="text-ink-soft">Saved to your anthology.</p>
+              ) : (
+                <>
+                  <button
+                    onClick={() => update(current.id, (c) => ({ ...c, kept: true }))}
+                    className="rounded-full bg-ink px-8 py-2 text-paper"
+                  >
+                    Save
+                  </button>
+                  <button
+                    onClick={() => {
+                      update(current.id, (c) => ({ ...c, discarded: true }));
+                      startNew();
+                    }}
+                    className="rounded-full border border-ink px-8 py-2"
+                  >
+                    Discard
+                  </button>
+                </>
+              )}
+              {current.kept && (
+                <button onClick={startNew} className="text-sm text-ink-soft underline">
+                  Write a new entry
+                </button>
+              )}
+            </div>
+          )}
+
+          {!loading && current.form !== "haiku" && lastTurn?.role === "letter" && (
             <div className="mt-8 space-y-3">
               <textarea
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
-                placeholder={current.form === "haiku" ? "Write back, a line or a few…" : "Write back…"}
+                placeholder="Write back…"
                 rows={5}
                 className="w-full resize-y rounded-md border border-line bg-paper-raised px-4 py-3 font-serif text-lg leading-relaxed outline-none focus:border-ink-soft"
               />
@@ -277,15 +309,14 @@ export default function LetterLab() {
       {drawer.length > 0 && (
         <section className="mt-20 border-t border-line pt-8">
           <div className="flex items-baseline justify-between">
-            <h2 className="font-serif text-xl">The drawer</h2>
+            <h2 className="font-serif text-xl">Your anthology</h2>
             <button onClick={exportAll} className="text-sm text-ink-soft underline">
               Export all ({all.length})
             </button>
           </div>
           <p className="mt-1 text-sm text-ink-soft">
-            Letters you kept or answered. Export and share the file so we can tune the voice
-            together. The export also includes letters you did not act on, since doing nothing is a
-            signal too.
+            Haikus you saved, and letters you kept or answered. Export and share the file so we can tune the voice
+            together. The export also includes discarded ones, since that is a signal too.
           </p>
           <ul className="mt-6 space-y-4">
             {drawer.map((c) => (
@@ -293,7 +324,7 @@ export default function LetterLab() {
                 <details>
                   <summary className="cursor-pointer text-sm">
                     <span>
-                      {[c.form === "haiku" ? "Haiku" : "Letter", c.kept && "Kept", answered(c) && "Answered"]
+                      {[c.form === "haiku" ? "Haiku" : "Letter", c.kept && (c.form === "haiku" ? "Saved" : "Kept"), answered(c) && "Answered"]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
