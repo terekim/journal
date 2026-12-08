@@ -17,6 +17,11 @@ import {
   HOPE_CLICHES,
   POET_ANCHOR_ADDITION,
 } from "./prompts/haiku-anchor-draft";
+import {
+  ANALYST_MESSAGE_ADDITION,
+  HAIKU_MESSAGE_PROMPT_VERSION,
+  POET_MESSAGE_ADDITION,
+} from "./prompts/haiku-message-draft";
 
 const ANALYST_MODEL = "claude-opus-5-5";
 const POET_MODEL = "claude-opus-5-5";
@@ -52,8 +57,15 @@ const Brief = z.object({
 });
 // Experiment only (variant "anchor"): the same brief plus one anchor from the draft list.
 const BriefAnchor = Brief.extend({ anchor: z.enum(ANCHORS) });
-export type Brief = z.infer<typeof Brief> & { anchor?: (typeof ANCHORS)[number] };
-export type Variant = "anchor";
+// Experiment only (variant "message"): the same brief plus the message for the poet.
+const BriefMessage = Brief.extend({ message: z.string() });
+export type Brief = z.infer<typeof Brief> & { anchor?: (typeof ANCHORS)[number]; message?: string };
+export type Variant = "anchor" | "message";
+
+const ANALYST_ADDITION: Record<Variant, string> = { anchor: ANALYST_ANCHOR_ADDITION, message: ANALYST_MESSAGE_ADDITION };
+const POET_ADDITION: Record<Variant, string> = { anchor: POET_ANCHOR_ADDITION, message: POET_MESSAGE_ADDITION };
+const BRIEF_SCHEMA = { anchor: BriefAnchor, message: BriefMessage };
+const VERSION: Record<Variant, string> = { anchor: HAIKU_ANCHOR_PROMPT_VERSION, message: HAIKU_MESSAGE_PROMPT_VERSION };
 
 // The blueprint's banned_abstract_words, always enforced on top of the analyst's list.
 const BASE_BANNED = [
@@ -77,8 +89,8 @@ async function analyze(entry: string, profile: SilentProfile, variant?: Variant)
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    system: variant === "anchor" ? HAIKU_ANALYST_PROMPT + ANALYST_ANCHOR_ADDITION : HAIKU_ANALYST_PROMPT,
-    output_config: { format: betaZodOutputFormat(variant === "anchor" ? BriefAnchor : Brief) },
+    system: variant ? HAIKU_ANALYST_PROMPT + ANALYST_ADDITION[variant] : HAIKU_ANALYST_PROMPT,
+    output_config: { format: betaZodOutputFormat(variant ? BRIEF_SCHEMA[variant] : Brief) },
     messages: [{ role: "user", content: JSON.stringify(input, null, 2) }],
   });
   if (response.stop_reason === "refusal") throw new Error("refusal");
@@ -87,13 +99,18 @@ async function analyze(entry: string, profile: SilentProfile, variant?: Variant)
 }
 
 async function compose(brief: Brief, retry: boolean, variant?: Variant): Promise<string> {
-  const content = JSON.stringify(brief, null, 2) + (retry ? `\n\n${HAIKU_RETRY_HINT}` : "");
+  // Variant "message": the poet sees only the message, palette and banned words.
+  const forPoet =
+    variant === "message"
+      ? { message: brief.message, sensory_palette: brief.sensory_palette, banned_abstract_words: brief.banned_abstract_words }
+      : brief;
+  const content = JSON.stringify(forPoet, null, 2) + (retry ? `\n\n${HAIKU_RETRY_HINT}` : "");
   const response = await getClient().beta.messages.create({
     model: POET_MODEL,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    system: variant === "anchor" ? HAIKU_POET_PROMPT + POET_ANCHOR_ADDITION : HAIKU_POET_PROMPT,
+    system: variant ? HAIKU_POET_PROMPT + POET_ADDITION[variant] : HAIKU_POET_PROMPT,
     messages: [{ role: "user", content }],
   });
   return text(response);
@@ -210,7 +227,7 @@ export async function writeHaiku(input: {
 
     // Stage 4.
     const winner = await critique(brief, profile, pass);
-    const promptVersion = variant === "anchor" ? HAIKU_ANCHOR_PROMPT_VERSION : HAIKU_PROMPT_VERSION;
+    const promptVersion = variant ? VERSION[variant] : HAIKU_PROMPT_VERSION;
     return { ok: true, letter: winner.text, promptVersion, brief, survivors: pass.length };
   } catch (error) {
     if (error instanceof Error && error.message === "refusal") {
