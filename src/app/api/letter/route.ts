@@ -1,4 +1,4 @@
-import { writeLetter } from "@/lib/letter";
+import { writeLetter, type ThreadTurn } from "@/lib/letter";
 
 const MAX_ENTRY_CHARS = 20000;
 
@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid JSON." }, { status: 400 });
   }
 
-  const { entry, name, writtenAt } = (body ?? {}) as Record<string, unknown>;
+  const { entry, name, writtenAt, thread } = (body ?? {}) as Record<string, unknown>;
   if (typeof entry !== "string") {
     return Response.json({ error: "Missing entry." }, { status: 400 });
   }
@@ -18,10 +18,25 @@ export async function POST(request: Request) {
     return Response.json({ error: "Entry is too long for the lab." }, { status: 413 });
   }
 
+  if (thread !== undefined) {
+    const ok =
+      Array.isArray(thread) &&
+      thread.length <= 40 &&
+      thread.every(
+        (t) =>
+          t &&
+          (t.role === "letter" || t.role === "reply") &&
+          typeof t.text === "string" &&
+          t.text.length <= MAX_ENTRY_CHARS,
+      );
+    if (!ok) return Response.json({ error: "Invalid thread." }, { status: 400 });
+  }
+
   const result = await writeLetter({
     entry,
     name: typeof name === "string" ? name : undefined,
     writtenAt: typeof writtenAt === "string" ? writtenAt : undefined,
+    thread: thread as ThreadTurn[] | undefined,
   });
 
   if (!result.ok) {

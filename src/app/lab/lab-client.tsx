@@ -2,54 +2,73 @@
 
 import { useState } from "react";
 
-type Saved = {
+// A correspondence: the entry, then letters and replies, oldest first.
+type Turn = { role: "letter" | "reply"; text: string };
+
+type Correspondence = {
   id: string;
-  savedAt: string;
+  startedAt: string;
   promptVersion: string;
   entry: string;
-  letter: string;
+  thread: Turn[];
+  // The only two signals we keep: loved it (kept) or answered it.
   kept: boolean;
-  note: string;
 };
 
-const STORAGE_KEY = "letter-lab:v1";
+const STORAGE_KEY = "letter-lab:v2";
 
-function loadSaved(): Saved[] {
+function loadAll(): Correspondence[] {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]") as Saved[];
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]") as Correspondence[];
   } catch {
     return [];
   }
 }
 
+function answered(c: Correspondence) {
+  return c.thread.some((t) => t.role === "reply");
+}
+
+function Letter({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/\n{2,}/).map((p, i) => (
+        <p key={i} className="whitespace-pre-line">
+          {p}
+        </p>
+      ))}
+    </>
+  );
+}
+
 export default function LetterLab() {
   const [name, setName] = useState(() => localStorage.getItem("letter-lab:name") ?? "");
   const [entry, setEntry] = useState("");
-  const [letter, setLetter] = useState<{ text: string; promptVersion: string } | null>(null);
+  const [reply, setReply] = useState("");
+  const [all, setAll] = useState<Correspondence[]>(loadAll);
+  const [currentId, setCurrentId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState("");
-  const [saved, setSaved] = useState<Saved[]>(loadSaved);
-  const [justSaved, setJustSaved] = useState(false);
 
-  function persist(next: Saved[]) {
-    setSaved(next);
+  const current = all.find((c) => c.id === currentId) ?? null;
+
+  function persist(next: Correspondence[]) {
+    setAll(next);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   }
 
-  async function writeBack() {
+  function update(id: string, fn: (c: Correspondence) => Correspondence) {
+    persist(all.map((c) => (c.id === id ? fn(c) : c)));
+  }
+
+  async function request(body: object) {
     setLoading(true);
     setError(null);
-    setLetter(null);
-    setNote("");
-    setJustSaved(false);
-    localStorage.setItem("letter-lab:name", name);
     try {
       const res = await fetch("/api/letter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          entry,
           name,
           writtenAt: new Date().toLocaleString(undefined, {
             weekday: "long",
@@ -58,37 +77,58 @@ export default function LetterLab() {
             hour: "numeric",
             minute: "2-digit",
           }),
+          ...body,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
-      setLetter({ text: data.letter, promptVersion: data.promptVersion });
+      return data as { letter: string; promptVersion: string };
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
+      return null;
     } finally {
       setLoading(false);
     }
   }
 
-  function save(kept: boolean) {
-    if (!letter) return;
-    persist([
-      {
-        id: crypto.randomUUID(),
-        savedAt: new Date().toISOString(),
-        promptVersion: letter.promptVersion,
-        entry,
-        letter: letter.text,
-        kept,
-        note: note.trim(),
-      },
-      ...saved,
-    ]);
-    setJustSaved(true);
+  async function sendEntry() {
+    localStorage.setItem("letter-lab:name", name);
+    const data = await request({ entry });
+    if (!data) return;
+    const c: Correspondence = {
+      id: crypto.randomUUID(),
+      startedAt: new Date().toISOString(),
+      promptVersion: data.promptVersion,
+      entry,
+      thread: [{ role: "letter", text: data.letter }],
+      kept: false,
+    };
+    persist([c, ...all]);
+    setCurrentId(c.id);
+    setReply("");
+  }
+
+  async function sendReply() {
+    if (!current) return;
+    const thread: Turn[] = [...current.thread, { role: "reply", text: reply.trim() }];
+    const data = await request({ entry: current.entry, thread });
+    if (!data) return;
+    update(current.id, (c) => ({
+      ...c,
+      thread: [...thread, { role: "letter", text: data.letter }],
+    }));
+    setReply("");
+  }
+
+  function startNew() {
+    setCurrentId(null);
+    setEntry("");
+    setReply("");
+    setError(null);
   }
 
   function exportAll() {
-    const blob = new Blob([JSON.stringify(saved, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(all, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `letter-lab-${new Date().toISOString().slice(0, 10)}.json`;
@@ -96,8 +136,8 @@ export default function LetterLab() {
     URL.revokeObjectURL(a.href);
   }
 
-  const kept = saved.filter((s) => s.kept);
-  const flagged = saved.filter((s) => !s.kept);
+  const drawer = all.filter((c) => c.kept || answered(c));
+  const lastTurn = current?.thread[current.thread.length - 1];
 
   return (
     <main className="mx-auto w-full max-w-2xl px-6 py-16">
@@ -105,78 +145,98 @@ export default function LetterLab() {
         <p className="text-xs uppercase tracking-[0.2em] text-ink-soft">Letter lab</p>
         <h1 className="mt-2 font-serif text-3xl">Write tonight.</h1>
         <p className="mt-2 text-ink-soft">
-          Paste or write an entry. A letter comes back. Keep the ones you would actually keep, and
-          note what felt off about the rest.
+          Write an entry and a letter comes back. Keep the ones you love, or write back. That is the
+          only feedback there is.
         </p>
       </header>
 
-      <section className="space-y-4">
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Your name (optional)"
-          className="w-full rounded-md border border-line bg-paper-raised px-4 py-2 outline-none focus:border-ink-soft"
-        />
-        <textarea
-          value={entry}
-          onChange={(e) => setEntry(e.target.value)}
-          placeholder="What happened today? What's on your mind?"
-          rows={12}
-          className="w-full resize-y rounded-md border border-line bg-paper-raised px-4 py-3 font-serif text-lg leading-relaxed outline-none focus:border-ink-soft"
-        />
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-ink-soft">{entry.trim().split(/\s+/).filter(Boolean).length} words</span>
-          <button
-            onClick={writeBack}
-            disabled={loading || !entry.trim()}
-            className="rounded-full bg-ink px-6 py-2 text-paper transition disabled:opacity-40"
-          >
-            {loading ? "Writing back…" : "Send entry"}
-          </button>
-        </div>
-      </section>
+      {!current && (
+        <section className="space-y-4">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Your name (optional)"
+            className="w-full rounded-md border border-line bg-paper-raised px-4 py-2 outline-none focus:border-ink-soft"
+          />
+          <textarea
+            value={entry}
+            onChange={(e) => setEntry(e.target.value)}
+            placeholder="What happened today? What's on your mind?"
+            rows={12}
+            className="w-full resize-y rounded-md border border-line bg-paper-raised px-4 py-3 font-serif text-lg leading-relaxed outline-none focus:border-ink-soft"
+          />
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-ink-soft">
+              {entry.trim().split(/\s+/).filter(Boolean).length} words
+            </span>
+            <button
+              onClick={sendEntry}
+              disabled={loading || !entry.trim()}
+              className="rounded-full bg-ink px-6 py-2 text-paper transition disabled:opacity-40"
+            >
+              {loading ? "Writing back…" : "Send entry"}
+            </button>
+          </div>
+        </section>
+      )}
 
       {error && <p className="mt-8 rounded-md bg-red-50 p-4 text-red-800">{error}</p>}
 
-      {loading && (
-        <p className="mt-12 text-center font-serif italic text-ink-soft">
-          Someone is reading your entry slowly…
-        </p>
-      )}
+      {current && (
+        <section>
+          <div className="mb-6 rounded-md border border-line px-4 py-3 text-sm text-ink-soft">
+            <span className="uppercase tracking-wider">Your entry</span>
+            <p className="mt-1 line-clamp-3 font-serif text-base text-ink">{current.entry}</p>
+          </div>
 
-      {letter && (
-        <section className="mt-12">
-          <article className="letter rounded-sm bg-paper-raised px-8 py-10 shadow-[0_1px_3px_rgba(60,40,20,0.12),0_12px_32px_rgba(60,40,20,0.08)] sm:px-12">
-            {letter.text.split(/\n{2,}/).map((p, i) => (
-              <p key={i} className="whitespace-pre-line">
-                {p}
-              </p>
-            ))}
-          </article>
-
-          {justSaved ? (
-            <p className="mt-6 text-center text-ink-soft">Saved. Write another whenever you like.</p>
-          ) : (
-            <div className="mt-6 space-y-3">
-              <textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Optional: what felt true, what felt off, any phrase that sounded generic"
-                rows={3}
-                className="w-full rounded-md border border-line bg-paper-raised px-4 py-2 text-sm outline-none focus:border-ink-soft"
-              />
-              <div className="flex gap-3">
-                <button
-                  onClick={() => save(true)}
-                  className="flex-1 rounded-full bg-ink px-5 py-2 text-paper"
+          <div className="space-y-6">
+            {current.thread.map((t, i) =>
+              t.role === "letter" ? (
+                <article
+                  key={i}
+                  className="letter rounded-sm bg-paper-raised px-8 py-10 shadow-[0_1px_3px_rgba(60,40,20,0.12),0_12px_32px_rgba(60,40,20,0.08)] sm:px-12"
                 >
-                  Keep in drawer
+                  <Letter text={t.text} />
+                </article>
+              ) : (
+                <article key={i} className="letter ml-8 border-l-2 border-line pl-6 text-ink-soft">
+                  <Letter text={t.text} />
+                </article>
+              ),
+            )}
+          </div>
+
+          {loading && (
+            <p className="mt-8 text-center font-serif italic text-ink-soft">
+              Someone is reading slowly…
+            </p>
+          )}
+
+          {!loading && lastTurn?.role === "letter" && (
+            <div className="mt-8 space-y-3">
+              <textarea
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                placeholder="Write back…"
+                rows={5}
+                className="w-full resize-y rounded-md border border-line bg-paper-raised px-4 py-3 font-serif text-lg leading-relaxed outline-none focus:border-ink-soft"
+              />
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  onClick={sendReply}
+                  disabled={!reply.trim()}
+                  className="rounded-full bg-ink px-6 py-2 text-paper transition disabled:opacity-40"
+                >
+                  Write back
                 </button>
                 <button
-                  onClick={() => save(false)}
-                  className="flex-1 rounded-full border border-ink px-5 py-2"
+                  onClick={() => update(current.id, (c) => ({ ...c, kept: !c.kept }))}
+                  className="rounded-full border border-ink px-6 py-2"
                 >
-                  Not one I&apos;d keep
+                  {current.kept ? "In your drawer ✓" : "Keep in drawer"}
+                </button>
+                <button onClick={startNew} className="ml-auto text-sm text-ink-soft underline">
+                  Write a new entry
                 </button>
               </div>
             </div>
@@ -184,41 +244,48 @@ export default function LetterLab() {
         </section>
       )}
 
-      {saved.length > 0 && (
+      {drawer.length > 0 && (
         <section className="mt-20 border-t border-line pt-8">
           <div className="flex items-baseline justify-between">
             <h2 className="font-serif text-xl">The drawer</h2>
             <button onClick={exportAll} className="text-sm text-ink-soft underline">
-              Export all ({saved.length})
+              Export all ({all.length})
             </button>
           </div>
           <p className="mt-1 text-sm text-ink-soft">
-            {kept.length} kept, {flagged.length} not kept. Export and share the file so we can tune
-            the voice together.
+            Letters you kept or answered. Export and share the file so we can tune the voice
+            together. The export also includes letters you did not act on, since doing nothing is a
+            signal too.
           </p>
           <ul className="mt-6 space-y-4">
-            {saved.map((s) => (
-              <li key={s.id} className="rounded-md border border-line p-4">
+            {drawer.map((c) => (
+              <li key={c.id} className="rounded-md border border-line p-4">
                 <details>
                   <summary className="cursor-pointer text-sm">
-                    <span className={s.kept ? "text-ink" : "text-ink-soft line-through"}>
-                      {s.kept ? "Kept" : "Not kept"}
+                    <span>
+                      {[c.kept && "Kept", answered(c) && "Answered"].filter(Boolean).join(" · ")}
                     </span>
                     <span className="text-ink-soft">
                       {" "}
-                      · {new Date(s.savedAt).toLocaleDateString()} · {s.promptVersion} ·{" "}
-                      {s.entry.slice(0, 60)}
-                      {s.entry.length > 60 ? "…" : ""}
+                      · {new Date(c.startedAt).toLocaleDateString()} · {c.promptVersion} ·{" "}
+                      {c.entry.slice(0, 60)}
+                      {c.entry.length > 60 ? "…" : ""}
                     </span>
                   </summary>
-                  <div className="letter mt-4 text-base">
-                    {s.letter.split(/\n{2,}/).map((p, i) => (
-                      <p key={i} className="whitespace-pre-line">
-                        {p}
-                      </p>
+                  <div className="mt-4 space-y-4">
+                    {c.thread.map((t, i) => (
+                      <div
+                        key={i}
+                        className={
+                          t.role === "letter"
+                            ? "letter text-base"
+                            : "letter ml-6 border-l-2 border-line pl-4 text-base text-ink-soft"
+                        }
+                      >
+                        <Letter text={t.text} />
+                      </div>
                     ))}
                   </div>
-                  {s.note && <p className="mt-3 text-sm italic text-ink-soft">Note: {s.note}</p>}
                 </details>
               </li>
             ))}
