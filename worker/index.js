@@ -64,7 +64,7 @@ const STYLES = {
   line: "a loose lively pen and ink line drawing in the style of the reference drawings: quick confident nib lines, a little scratchy, light and playful, black ink line only, no shading washes, the subject small with most of the plain white paper left empty, no background color, no color, no text, no letters, no signature. Draw only this, not the people or animals in the references:",
   watercolor: "loose minimal hand painted watercolor, simple flat shapes, a few pale washes of muted blue and one small warm accent, wet bleeding edges, not realistic, not glossy, not digital, one small focal point, most of the plain white paper left empty, no background color, calm and airy, no outlines, no text, no letters, no signature",
 };
-const REF_MODEL = "@cf/black-forest-labs/flux-2-klein-9b";
+const REF_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"; // 4B: about 115 neurons a drawing vs about 1,400 for 9B, so about 85 a day on the free plan
 // Styles drawn from reference drawings, all public domain; see worker/public/refs/SOURCES.md.
 const REFS = {
   line: ["/refs/caldecott-42954.jpg", "/refs/caldecott-66608.jpg"],
