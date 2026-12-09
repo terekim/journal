@@ -67,6 +67,30 @@ async function describeScene(env, haiku) {
   return r.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(" ").replace(/\s+/g, " ").trim().slice(0, 600);
 }
 
+// ---- Claude's honest take, shown on a card beside the poem. DRAFT prompt by Claude, not Terence's tested text. ----
+const TAKE_MODEL = "claude-haiku-5-5";
+const TAKE_PROMPT = (h) => `Here is a short poem:
+
+${h}
+
+Read it as an honest reader: kind, but frank, with no flattery.
+Reply with exactly these two lines:
+reading: in two or three plain sentences, what the poem says and what it seems to mean underneath.
+rating: a whole number from 1 to 10, where 5 is an ordinary poem, then a colon and one sentence on why.`;
+
+async function readPoem(env, haiku) {
+  const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });
+  const r = await client.beta.messages.create({
+    model: TAKE_MODEL, max_tokens: 2000, output_config: { effort: "low" },
+    messages: [{ role: "user", content: TAKE_PROMPT(haiku) }],
+  });
+  const t = r.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n");
+  const reading = t.match(/reading:\s*(.+)/i)?.[1]?.trim();
+  const m = t.match(/rating:\s*(\d+)\s*(?:\/\s*10)?\s*[:.,\u2013\u2014-]?\s*(.*)/i);
+  if (!reading || !m) throw new Error("could not read the take");
+  return { reading: reading.slice(0, 800), rating: Math.max(1, Math.min(10, Number(m[1]))), why: m[2].trim().slice(0, 400) };
+}
+
 export class Journal extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -76,6 +100,7 @@ export class Journal extends DurableObject {
       status TEXT NOT NULL, haiku TEXT, brief TEXT, version TEXT, survivors INTEGER, made_at INTEGER,
       decision TEXT, decided_at INTEGER, image BLOB, image_status TEXT, scene TEXT, error TEXT)`);
     this.sql.exec("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)");
+    for (const c of ["take TEXT", "take_status TEXT"]) try { this.sql.exec(`ALTER TABLE entries ADD COLUMN ${c}`); } catch (x) {}
   }
 
   setting(k, fallback) {
@@ -99,7 +124,7 @@ export class Journal extends DurableObject {
       if (!t) return json({ error: "empty" }, 400);
       return json({ key: await this.add(t, null, Date.now()) });
     }
-    if ((hit = p.match(/^\/api\/entries\/(e\d+)\/(decision|another|retry)$/)) && m === "POST") {
+    if ((hit = p.match(/^\/api\/entries\/(e\d+)\/(decision|another|retry|take)$/)) && m === "POST") {
       const [, key, act] = hit;
       const e = this.row(key);
       if (!e) return json({ error: "missing" }, 404);
@@ -110,6 +135,11 @@ export class Journal extends DurableObject {
         return json({ ok: true });
       }
       if (act === "another") return json({ key: await this.add(e.text, e.of || e.key, e.created_at) });
+      if (act === "take") {
+        if (e.status === "ready" && e.take_status !== "done") this.sql.exec("UPDATE entries SET take_status = 'pending' WHERE key = ?", key);
+        await this.kick();
+        return json({ ok: true });
+      }
       if (e.status === "failed") this.sql.exec("UPDATE entries SET status = 'pending', error = NULL WHERE key = ?", key);
       if (e.status === "ready" && e.image_status === "failed") this.sql.exec("UPDATE entries SET image_status = 'pending' WHERE key = ?", key);
       await this.kick();
@@ -144,26 +174,27 @@ export class Journal extends DurableObject {
 
   list() {
     return this.sql
-      .exec(`SELECT key, text, created_at, of, status, haiku, brief, version, decision, image_status, error,
+      .exec(`SELECT key, text, created_at, of, status, haiku, brief, version, decision, image_status, error, take, take_status,
              image IS NOT NULL AS has_image FROM entries ORDER BY created_at DESC, key DESC`)
       .toArray()
-      .map((r) => ({ ...r, brief: r.brief ? JSON.parse(r.brief) : null, has_image: !!r.has_image }));
+      .map((r) => ({ ...r, brief: r.brief ? JSON.parse(r.brief) : null, take: r.take ? JSON.parse(r.take) : null, has_image: !!r.has_image }));
   }
 
   async kick() {
     if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now() + 50);
   }
 
-  // One job per run: write a pending card first, else draw a pending picture. Then go again if more wait.
+  // One job per run: write a pending card first, else draw a pending picture, else read a poem. Then go again if more wait.
   async alarm() {
     const card = this.sql.exec("SELECT * FROM entries WHERE status = 'pending' ORDER BY key LIMIT 1").toArray()[0];
+    const pic = card ? null : this.sql.exec("SELECT * FROM entries WHERE status = 'ready' AND image_status = 'pending' ORDER BY key LIMIT 1").toArray()[0];
+    const tk = card || pic ? null : this.sql.exec("SELECT * FROM entries WHERE status = 'ready' AND take_status = 'pending' ORDER BY key LIMIT 1").toArray()[0];
     if (card) await this.write(card);
-    else {
-      const pic = this.sql.exec("SELECT * FROM entries WHERE status = 'ready' AND image_status = 'pending' ORDER BY key LIMIT 1").toArray()[0];
-      if (pic) await this.draw(pic);
-    }
+    else if (pic) await this.draw(pic);
+    else if (tk) await this.read(tk);
     const left = this.sql
-      .exec("SELECT COUNT(*) AS n FROM entries WHERE status = 'pending' OR (status = 'ready' AND image_status = 'pending')")
+      .exec(`SELECT COUNT(*) AS n FROM entries WHERE status = 'pending'
+             OR (status = 'ready' AND (image_status = 'pending' OR take_status = 'pending'))`)
       .toArray()[0].n;
     if (left) await this.ctx.storage.setAlarm(Date.now() + 50);
   }
@@ -188,10 +219,10 @@ export class Journal extends DurableObject {
     const brief = r.brief || {};
     const draw = !crisis && this.setting("drawings", true);
     this.sql.exec(
-      `UPDATE entries SET status = ?, haiku = ?, brief = ?, version = ?, survivors = ?, made_at = ?, error = NULL, image_status = ?
+      `UPDATE entries SET status = ?, haiku = ?, brief = ?, version = ?, survivors = ?, made_at = ?, error = NULL, image_status = ?, take = NULL, take_status = ?
        WHERE key = ?`,
       crisis ? "crisis" : "ready", r.poem, JSON.stringify(brief), WORD_POEM_LABEL, 0, Date.now(),
-      draw ? "pending" : null, e.key,
+      draw ? "pending" : null, crisis ? null : "pending", e.key,
     );
   }
 
@@ -204,6 +235,15 @@ export class Journal extends DurableObject {
       this.sql.exec("UPDATE entries SET image = ?, image_status = 'done', scene = ? WHERE key = ?", bytes.buffer, scene, e.key);
     } catch (x) {
       this.sql.exec("UPDATE entries SET image_status = 'failed', error = ? WHERE key = ?", "drawing: " + String(x?.message ?? x), e.key);
+    }
+  }
+
+  async read(e) {
+    try {
+      const t = await readPoem(this.env, e.haiku);
+      this.sql.exec("UPDATE entries SET take = ?, take_status = 'done' WHERE key = ?", JSON.stringify(t), e.key);
+    } catch (x) {
+      this.sql.exec("UPDATE entries SET take_status = 'failed' WHERE key = ?", e.key);
     }
   }
 }

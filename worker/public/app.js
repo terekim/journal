@@ -38,7 +38,7 @@ async function load() {
     entries = s.entries; settings = s.settings;
     $("status").hidden = true; $("lock").hidden = true; $("app").hidden = false;
     render();
-    const busy = entries.some((e) => e.status === "pending" || e.image_status === "pending");
+    const busy = entries.some((e) => e.status === "pending" || e.image_status === "pending" || e.take_status === "pending");
     clearTimeout(poll);
     if (busy) poll = setTimeout(load, 4000);
   } catch (x) {
@@ -67,6 +67,16 @@ function slide(e) {
   return `<div class="slide" data-k="${k}">${face}<div class="sub"><p class="hint">${settings.drawings ? (flipped.has(e.key) ? "Tap for the drawing" : "Tap to read") : ""}</p>${acts}</div></div>`;
 }
 
+// Claude's honest read of the poem, on its own card right after it.
+function take(e) {
+  if (e.status !== "ready") return "";
+  const t = e.take;
+  const body = t ? `<div class="tk"><p class="lbl">Claude's read</p><p class="score">${esc(t.rating)}<span> / 10</span></p><p class="why">${esc(t.why)}</p><p class="rd">${esc(t.reading)}</p></div>`
+    : e.take_status === "pending" ? `<p class="wait"><span><span class="dot"></span>Reading…</span></p>`
+    : `<p class="wait"><span>${e.take_status === "failed" ? "The read did not come out." : "No read for this one yet."}<br><button class="turn" data-act="take">Ask Claude to read it</button></span></p>`;
+  return `<div class="slide" data-k="${esc(e.key)}"><div class="fc"><div class="in"><div class="f">${body}</div></div></div><div class="sub"></div></div>`;
+}
+
 let toEnd = null;
 function render() {
   const keep = {};
@@ -74,9 +84,9 @@ function render() {
   const posts = entries.filter((e) => !e.of).sort((a, b) => b.created_at - a.created_at);
   $("feed").innerHTML = posts.map((p) => {
     const cards = entries.filter((x) => (x.key === p.key || x.of === p.key) && x.decision !== "discarded").sort((a, b) => (a.of ? 1 : 0) - (b.of ? 1 : 0) || Number(a.key.slice(1)) - Number(b.key.slice(1)));
-    const n = cards.length + 1;
+    const n = cards.length + cards.filter((c) => c.status === "ready").length + 1;
     return `<section class="post"><div class="ph"><p class="w">${esc(p.text)}</p><span class="when">${esc(fmt(p.created_at))}, ${esc(time(p.created_at))}</span></div>
-      <div class="rail" data-post="${esc(p.key)}" data-n="${n}">${cards.map(slide).join("")}<div class="slide" data-k="${esc(p.key)}"><button class="more" data-act="another">+ Another one</button></div></div>
+      <div class="rail" data-post="${esc(p.key)}" data-n="${n}">${cards.map((c) => slide(c) + take(c)).join("")}<div class="slide" data-k="${esc(p.key)}"><button class="more" data-act="another">+ Another one</button></div></div>
       <p class="count2">1 / ${n}</p></section>`;
   }).join("");
   document.querySelectorAll(".rail").forEach((r) => {
@@ -106,6 +116,7 @@ document.body.addEventListener("click", async (ev) => {
   b.disabled = true;
   try {
     if (a === "another") { await api(`/api/entries/${k}/another`, {}); toEnd = k; }
+    else if (a === "take") await api(`/api/entries/${k}/take`, {});
     else if (a === "retry" || a === "retryArt") await api(`/api/entries/${k}/retry`, {});
     else await api(`/api/entries/${k}/decision`, { decision: a });
     await load();
