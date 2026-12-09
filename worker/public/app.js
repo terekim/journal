@@ -96,7 +96,7 @@ function render() {
   $("feed").innerHTML = html || (kept ? '<p class="empty">Nothing kept yet. Tap Save on a card you love.</p>' : "");
   $("vAll").setAttribute("aria-pressed", !kept);
   $("vKept").setAttribute("aria-pressed", kept);
-  $("view").hidden = !posts.length;
+  $("bar").hidden = !posts.length;
   document.querySelectorAll(".rail").forEach((r) => {
     const c = r.nextElementSibling, n = r.dataset.n;
     const upd = () => { const w = r.firstElementChild?.offsetWidth || 1; c.textContent = `${Math.min(n, Math.round(r.scrollLeft / (w + 12)) + 1)} / ${n}`; };
@@ -157,6 +157,31 @@ $("undo").addEventListener("click", async () => {
 });
 $("vAll").addEventListener("click", () => { view = "all"; render(); });
 $("vKept").addEventListener("click", () => { view = "kept"; render(); });
+// Copy every post as plain text: the word, each poem, its brief and Claude's read, to paste into a chat.
+function asText() {
+  const posts = entries.filter((e) => !e.of).sort((a, b) => b.created_at - a.created_at);
+  return posts.map((p) => {
+    const cards = entries.filter((x) => (x.key === p.key || x.of === p.key) && x.status === "ready")
+      .sort((a, b) => (a.of ? 1 : 0) - (b.of ? 1 : 0) || Number(a.key.slice(1)) - Number(b.key.slice(1)));
+    const body = cards.map((c, i) => {
+      const lines = [`Card ${i + 1}${c.decision === "saved" ? " (kept)" : c.decision === "discarded" ? " (discarded)" : ""}`, c.haiku];
+      if (c.brief) lines.push(`Brief: ${[c.brief.underneath, c.brief.tone, c.brief.place].filter(Boolean).join(" | ")}`);
+      if (c.take) lines.push(`Read: ${c.take.rating}/10, ${c.take.why} ${c.take.reading}`);
+      return lines.join("\n");
+    }).join("\n\n");
+    return `## ${p.text} (${fmt(p.created_at)}, ${time(p.created_at)})\n\n${body || "No finished cards."}`;
+  }).join("\n\n");
+}
+$("copyAll").addEventListener("click", async () => {
+  const t = asText(), b = $("copyAll");
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch (x) {
+    const ta = document.createElement("textarea"); ta.value = t; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select(); try { ok = document.execCommand("copy"); } catch (y) {} ta.remove();
+  }
+  b.textContent = ok ? "Copied" : "Could not copy";
+  setTimeout(() => { b.textContent = "Copy all"; }, 2000);
+});
 const setArt = async (on) => { settings.drawings = on; render(); try { await api("/api/settings", { drawings: on }); await load(); } catch (x) {} };
 $("artOn").addEventListener("click", () => setArt(true));
 $("artOff").addEventListener("click", () => setArt(false));
