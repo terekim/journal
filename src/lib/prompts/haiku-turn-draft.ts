@@ -23,8 +23,8 @@ export const FORMS = ["haiku", "senryu"] as const;
 // draft5 (Terence's idea): senryu get their own critic; haiku keep his tested critic.
 // DRAFT, written by Claude for Terence to edit. Same shape as his critic.
 export const SENRYU_CRITIC_PROMPT = `Score each candidate senryu (1–10) against three weighted criteria and select only the single highest-scoring winner:
- * Recognition (40%): Would the person who wrote today's word smile and think "that's me"? One small, true, everyday human moment.
- * Wink (35%): Does line 3 land a gentle, warm twist or irony? Never mean, never a moral or lesson.
+ * First read (40%): Is it understood instantly, by anyone, with no puzzle or riddle? If you have to think, it loses.
+ * Recognition (35%): Would the person who wrote today's word smile and think "that's me"? One small, true, everyday human moment, with a gentle, warm wink in line 3. Never mean, never a moral or lesson.
  * Plainness (25%): Plain everyday words and concrete details, no greeting-card lines.
 
 Reply with only the number of the winning candidate.`;
@@ -66,4 +66,4 @@ export const ANALYST_TURN_ADDITION = `
 export const POET_TURN_ADDITION = `
  * mode says what kind of haiku this is. comfort and lightness: lines 1 and 2 quietly carry seen, and after the cut line 3 turns toward turn. beauty: the whole poem is one scene, with no turn. wonder: an image that leaves the reader curious.
  * word is what the reader wrote today: a word or a short phrase.
- * form says haiku or senryu. haiku: answer the word through the world and the present moment, quiet; it need not name the word, and it carries seen and turn only through images, never stating them. senryu: find the small human moment inside the word that anyone would recognize; a person may speak ("I", "my", "we"); line 3 lands a gentle, warm wink, never mean. Both keep the 5-7-5 and the cut.`;
+ * form says haiku or senryu. haiku: answer the word through the world and the present moment, quiet; it need not name the word, and it carries seen and turn only through images, never stating them. senryu: find the small human moment inside the word that anyone would recognize; a person may speak ("I", "my", "we"); line 3 lands a gentle, warm wink, never mean. A senryu must be understood on the first read, by anyone, with no puzzle. Both keep the 5-7-5 and the cut.`;

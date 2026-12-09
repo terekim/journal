@@ -35,7 +35,7 @@ import {
 
 // One model for the analyst and the poet. Start cheapest, move up only if the cards get worse:
 // "claude-haiku-5-5" -> "claude-sonnet-5-5" -> "claude-opus-5-5".
-export const MODEL = "claude-haiku-5-5";
+export const MODEL = (typeof process !== "undefined" && process.env?.HAIKU_ENGINE_MODEL) || "claude-haiku-5-5"; // override only for tests
 const ANALYST_MODEL = MODEL;
 const POET_MODEL = MODEL;
 // Haiku has no server-side refusal fallback; Sonnet and Opus do.
