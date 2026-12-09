@@ -30,11 +30,13 @@ h2{font:700 clamp(28px,7vw,36px)/1.1 "Shippori Mincho",serif;margin:0 0 12px;tex
 .seal{position:absolute;top:18px;right:18px;width:40px;height:40px;border-radius:7px;background:var(--seal);color:#fff;font:700 16px/40px "Shippori Mincho",serif;text-align:center;transform:rotate(-6deg)}
 .row{display:flex;gap:10px}
 button{font:500 16px/1 "IBM Plex Sans",system-ui,sans-serif;min-height:48px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
-button:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--seal);outline-offset:2px}
+button:focus-visible,textarea:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--seal);outline-offset:2px}
 button:disabled{opacity:.5;cursor:default}
 .card button{flex:1;border-color:#c9ced6;color:var(--pink)}
 .card button.keep{background:var(--pink);border-color:var(--pink);color:#fff}
 .primary{background:var(--seal);border-color:var(--seal);color:#fff;width:100%}
+#page{width:100%;font:20px/1.4 "IBM Plex Sans",system-ui,"Apple SD Gothic Neo",sans-serif;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 6px}
+.count{text-align:right;margin:0 0 12px}
 textarea{width:100%;min-height:42vh;font:17px/1.6 "IBM Plex Sans",system-ui,"Apple SD Gothic Neo",sans-serif;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:16px;resize:vertical;margin:0 0 12px}
 .hint{color:var(--mute);font-size:14px;margin:0 0 14px}
 section{margin:0 0 34px}
@@ -82,10 +84,10 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line);padding
   <div id="app" hidden>
     <div id="morning"></div>
     <section>
-      <h2 id="writeH">Tonight's page</h2>
-      <p class="hint">Write anything. A haiku answers it in about a minute. The poet never sees your words, only a short private brief.</p>
-      <textarea id="page" aria-labelledby="writeH" placeholder="How was today?"></textarea>
-      <p class="hint">One line is enough. To talk instead of typing, tap the microphone on your keyboard.</p>
+      <h2 id="writeH">Today</h2>
+      <p class="hint">A word or a phrase. A haiku answers it in about a minute.</p>
+      <input id="page" type="text" maxlength="100" enterkeyhint="send" autocomplete="off" aria-labelledby="writeH" aria-describedby="count">
+      <p class="hint count" id="count" aria-live="polite">0 / 100</p>
       <button class="primary" id="sendBtn">Send</button>
     </section>
     <div id="sealed"></div>

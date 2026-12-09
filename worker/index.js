@@ -95,7 +95,7 @@ export class Journal extends DurableObject {
     }
     if (p === "/api/entries" && m === "POST") {
       const { text } = await req.json().catch(() => ({}));
-      const t = String(text ?? "").trim().slice(0, 20000);
+      const t = [...String(text ?? "").trim()].slice(0, 100).join("").trim(); // a word or a phrase, 100 characters at most
       if (!t) return json({ error: "empty" }, 400);
       return json({ key: await this.add(t, null, Date.now()) });
     }

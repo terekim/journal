@@ -8,8 +8,12 @@ $("today").textContent = fmt(Date.now());
 let entries = [], settings = { drawings: true }, poll = null;
 const flipped = new Set(), opened = new Set();
 const draftKey = "hj-draft";
-try { $("page").value = localStorage.getItem(draftKey) || ""; } catch (e) {}
-$("page").addEventListener("input", () => { try { localStorage.setItem(draftKey, $("page").value); } catch (e) {} });
+const LIMIT = 100;
+const count = () => { $("count").textContent = `${[...$("page").value].length} / ${LIMIT}`; };
+try { $("page").value = [...(localStorage.getItem(draftKey) || "")].slice(0, LIMIT).join(""); } catch (e) {}
+count();
+$("page").addEventListener("input", () => { count(); try { localStorage.setItem(draftKey, $("page").value); } catch (e) {} });
+$("page").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); $("sendBtn").click(); } });
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -114,7 +118,7 @@ $("sendBtn").addEventListener("click", async () => {
   $("sendBtn").disabled = true;
   try {
     await api("/api/entries", { text });
-    $("page").value = "";
+    $("page").value = ""; count();
     try { localStorage.removeItem(draftKey); } catch (e) {}
     await load();
     window.scrollTo({ top: 0, behavior: "smooth" });
