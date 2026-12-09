@@ -59,8 +59,12 @@ const STYLES = {
   ink: "minimal sumi-e ink brush drawing, black ink on plain white paper, no background color, simple confident brush strokes, lots of empty white space, quiet, no text, no color, no signature",
   pen: "loose scratchy pen and ink illustration with splashy transparent watercolor washes, spidery energetic lines, gangly expressive figures with big gestures, whimsical vintage British children's book illustration, plain white paper, no background color, lots of white space, no text, no letters, no signature",
   brush: "bold black brush ink drawing, thick expressive dry brush strokes, few simple shapes, flat black ink on plain white paper, no background color, modern hand drawn editorial illustration, lots of empty space, no color, no text, no letters, no signature",
+  // Line is drawn by FLUX.2 [klein] with two public domain Caldecott drawings as references (worker/public/refs).
+  line: "a loose lively pen and ink line drawing in the style of the reference drawings: quick confident nib lines, a little scratchy, light and playful, black ink line only, no shading washes, the subject small with most of the plain white paper left empty, no background color, no color, no text, no letters, no signature. Draw only this, not the people or animals in the references:",
   watercolor: "loose minimal hand painted watercolor, simple flat shapes, a few pale washes of muted blue and one small warm accent, wet bleeding edges, not realistic, not glossy, not digital, one small focal point, most of the plain white paper left empty, no background color, calm and airy, no outlines, no text, no letters, no signature",
 };
+const LINE_MODEL = "@cf/black-forest-labs/flux-2-klein-9b";
+const LINE_REFS = ["/refs/caldecott-42954.jpg", "/refs/caldecott-66608.jpg"];
 const styleOf = (s) => (s in STYLES ? s : "ink");
 const SCENE_PROMPT = (h) => `Here is a short poem:
 
@@ -199,12 +203,14 @@ export class Journal extends DurableObject {
       .toArray();
     const pics = {};
     const made = {};
-    for (const i of this.sql.exec("SELECT key, style, status, made FROM images").toArray()) {
+    const errs = {};
+    for (const i of this.sql.exec("SELECT key, style, status, made, error FROM images").toArray()) {
       (pics[i.key] ??= {})[i.style] = i.status;
+      if (i.status === "failed" && i.error) (errs[i.key] ??= {})[i.style] = i.error;
       (made[i.key] ??= {})[i.style] = i.made || 0;
     }
     return rows.map((r) => ({ ...r, brief: r.brief ? JSON.parse(r.brief) : null, take: r.take ? JSON.parse(r.take) : null,
-      images: pics[r.key] || {}, image_v: made[r.key] || {} }));
+      images: pics[r.key] || {}, image_v: made[r.key] || {}, image_err: errs[r.key] || {} }));
   }
 
   queueDrawing(key) {
@@ -273,13 +279,29 @@ export class Journal extends DurableObject {
         scene = await describeScene(this.env, e.haiku);
         this.sql.exec("UPDATE entries SET scene = ? WHERE key = ?", scene, e.key);
       }
-      const out = await this.env.AI.run(IMAGE_MODEL, { prompt: `${STYLES[styleOf(pic.style)]}. ${scene}`, steps: 8 });
-      if (!out?.image) throw new Error("no image returned");
+      const out = pic.style === "line" ? await this.drawLine(scene)
+        : await this.env.AI.run(IMAGE_MODEL, { prompt: `${STYLES[styleOf(pic.style)]}. ${scene}`, steps: 8 });
+      if (!out?.image) throw new Error("no image returned: " + JSON.stringify(out ?? null).slice(0, 200));
       const bytes = Uint8Array.from(atob(out.image), (c) => c.charCodeAt(0));
       this.sql.exec("UPDATE images SET image = ?, status = 'done', error = NULL, made = ? WHERE key = ? AND style = ?", bytes.buffer, Date.now(), pic.key, pic.style);
     } catch (x) {
       this.sql.exec("UPDATE images SET status = 'failed', error = ? WHERE key = ? AND style = ?", String(x?.message ?? x).slice(0, 300), pic.key, pic.style);
     }
+  }
+
+  // FLUX.2 takes multipart form data; the references go in as input_image_0 and input_image_1 (each under 512px).
+  async drawLine(scene) {
+    const form = new FormData();
+    form.append("prompt", `${STYLES.line} ${scene}`);
+    form.append("width", "1024");
+    form.append("height", "1024");
+    for (const [i, path] of LINE_REFS.entries()) {
+      const r = await this.env.ASSETS.fetch(new Request("https://assets.local" + path));
+      if (!r.ok) throw new Error("reference missing: " + path);
+      form.append(`input_image_${i}`, new Blob([await r.arrayBuffer()], { type: "image/jpeg" }), path.split("/").pop());
+    }
+    const body = new Response(form);
+    return this.env.AI.run(LINE_MODEL, { multipart: { body: body.body, contentType: body.headers.get("content-type") } });
   }
 
   async read(e) {
