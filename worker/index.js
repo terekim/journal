@@ -73,10 +73,10 @@ const TAKE_PROMPT = (h) => `Here is a short poem:
 
 ${h}
 
-Read it as an honest reader: kind, but frank, with no flattery.
+Read it as an honest reader: kind, but frank, with no flattery. Keep it short and concise.
 Reply with exactly these two lines:
-reading: in two or three plain sentences, what the poem says and what it seems to mean underneath.
-rating: a whole number from 1 to 10, where 5 is an ordinary poem, then a colon and one sentence on why.`;
+reading: one short plain sentence on what the poem means underneath.
+rating: a whole number from 1 to 10, where 5 is an ordinary poem, then a colon and a few words on why.`;
 
 async function readPoem(env, haiku) {
   const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });
@@ -88,7 +88,7 @@ async function readPoem(env, haiku) {
   const reading = t.match(/reading:\s*(.+)/i)?.[1]?.trim();
   const m = t.match(/rating:\s*(\d+)\s*(?:\/\s*10)?\s*[:.,\u2013\u2014-]?\s*(.*)/i);
   if (!reading || !m) throw new Error("could not read the take");
-  return { reading: reading.slice(0, 800), rating: Math.max(1, Math.min(10, Number(m[1]))), why: m[2].trim().slice(0, 400) };
+  return { reading: reading.slice(0, 300), rating: Math.max(1, Math.min(10, Number(m[1]))), why: m[2].trim().slice(0, 160) };
 }
 
 export class Journal extends DurableObject {
