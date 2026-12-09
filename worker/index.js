@@ -56,17 +56,17 @@ export default {
 const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 // One drawing per card per style, so the same poem can be seen in each. "ink" is the original look.
 const STYLES = {
-  ink: "minimal sumi-e ink brush drawing, black ink on off-white paper, simple confident brush strokes, lots of empty white space, quiet, no text, no color",
-  pen: "loose scratchy pen and ink illustration with splashy transparent watercolor washes, spidery energetic lines, gangly expressive figures with big gestures, whimsical vintage British children's book illustration, warm cream paper, lots of white space, no text, no letters",
-  brush: "bold black brush ink drawing, thick expressive dry brush strokes, few simple shapes, flat black ink on warm off-white paper, modern hand drawn editorial illustration, lots of empty space, no color, no text, no letters",
-  watercolor: "minimal soft watercolor painting, a few pale washes of muted blue and one small warm accent, wet bleeding edges, one small focal point, most of the cream paper left empty, calm and airy, no outlines, no text, no letters",
+  ink: "minimal sumi-e ink brush drawing, black ink on off-white paper, simple confident brush strokes, lots of empty white space, quiet, no text, no color, no signature",
+  pen: "loose scratchy pen and ink illustration with splashy transparent watercolor washes, spidery energetic lines, gangly expressive figures with big gestures, whimsical vintage British children's book illustration, warm cream paper, lots of white space, no text, no letters, no signature",
+  brush: "bold black brush ink drawing, thick expressive dry brush strokes, few simple shapes, flat black ink on warm off-white paper, modern hand drawn editorial illustration, lots of empty space, no color, no text, no letters, no signature",
+  watercolor: "loose minimal hand painted watercolor, simple flat shapes, a few pale washes of muted blue and one small warm accent, wet bleeding edges, not realistic, not glossy, not digital, one small focal point, most of the cream paper left empty, calm and airy, no outlines, no text, no letters, no signature",
 };
 const styleOf = (s) => (s in STYLES ? s : "ink");
-const SCENE_PROMPT = (h) => `Here is a haiku:
+const SCENE_PROMPT = (h) => `Here is a short poem:
 
 ${h}
 
-Describe one picture that shows it, for an illustrator. Name every concrete thing the haiku mentions, literally and in plain words (for example, "shutters" on a street at night are metal roll-down shop shutters), arranged in one scene, with the last line's image in front. One or two sentences. No feelings, no symbolism, no text in the picture. Reply with the description only.`;
+Describe one simple picture for an illustrator to draw for it. Show the human moment underneath the poem: one person (or an animal) doing one thing, their posture carrying the feeling. Two or three things in the picture at most, seen from a little distance, with lots of empty space around them. Nothing with writing on it: no paper, notes, cards, signs, labels, books or screens. Do not name feelings or symbols. One or two short sentences. Reply with the description only.`;
 
 async function describeScene(env, haiku) {
   const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });
@@ -110,6 +110,7 @@ export class Journal extends DurableObject {
     for (const c of ["take TEXT", "take_status TEXT"]) try { this.sql.exec(`ALTER TABLE entries ADD COLUMN ${c}`); } catch (x) {}
     this.sql.exec(`CREATE TABLE IF NOT EXISTS images(key TEXT NOT NULL, style TEXT NOT NULL, status TEXT NOT NULL, image BLOB, error TEXT,
       PRIMARY KEY(key, style))`);
+    try { this.sql.exec("ALTER TABLE images ADD COLUMN made INTEGER"); } catch (x) {}
     // Drawings made before styles existed are the "ink" style. Copy them over once (the old column is left as it was).
     this.sql.exec(`INSERT OR IGNORE INTO images(key, style, status, image)
       SELECT key, 'ink', CASE WHEN image IS NOT NULL THEN 'done' WHEN image_status = 'failed' THEN 'failed' ELSE 'pending' END, image
@@ -138,7 +139,7 @@ export class Journal extends DurableObject {
       if (!t) return json({ error: "empty" }, 400);
       return json({ key: await this.add(t, null, Date.now()) });
     }
-    if ((hit = p.match(/^\/api\/entries\/(e\d+)\/(decision|another|retry|take|draw)$/)) && m === "POST") {
+    if ((hit = p.match(/^\/api\/entries\/(e\d+)\/(decision|another|retry|take|draw|redraw)$/)) && m === "POST") {
       const [, key, act] = hit;
       const e = this.row(key);
       if (!e) return json({ error: "missing" }, 404);
@@ -158,6 +159,12 @@ export class Journal extends DurableObject {
       }
       if (e.status === "failed") this.sql.exec("UPDATE entries SET status = 'pending', error = NULL WHERE key = ?", key);
       if (act === "draw" && e.status === "ready") this.queueDrawing(key);
+      // Redraw: describe the scene afresh and draw this card again in the current style.
+      if (act === "redraw" && e.status === "ready") {
+        this.sql.exec("UPDATE entries SET scene = NULL WHERE key = ?", key);
+        this.sql.exec("DELETE FROM images WHERE key = ? AND style = ?", key, styleOf(this.setting("style", "ink")));
+        this.queueDrawing(key);
+      }
       await this.kick();
       return json({ ok: true });
     }
@@ -191,8 +198,13 @@ export class Journal extends DurableObject {
              FROM entries ORDER BY created_at DESC, key DESC`)
       .toArray();
     const pics = {};
-    for (const i of this.sql.exec("SELECT key, style, status FROM images").toArray()) (pics[i.key] ??= {})[i.style] = i.status;
-    return rows.map((r) => ({ ...r, brief: r.brief ? JSON.parse(r.brief) : null, take: r.take ? JSON.parse(r.take) : null, images: pics[r.key] || {} }));
+    const made = {};
+    for (const i of this.sql.exec("SELECT key, style, status, made FROM images").toArray()) {
+      (pics[i.key] ??= {})[i.style] = i.status;
+      (made[i.key] ??= {})[i.style] = i.made || 0;
+    }
+    return rows.map((r) => ({ ...r, brief: r.brief ? JSON.parse(r.brief) : null, take: r.take ? JSON.parse(r.take) : null,
+      images: pics[r.key] || {}, image_v: made[r.key] || {} }));
   }
 
   queueDrawing(key) {
@@ -264,7 +276,7 @@ export class Journal extends DurableObject {
       const out = await this.env.AI.run(IMAGE_MODEL, { prompt: `${STYLES[styleOf(pic.style)]}. ${scene}`, steps: 8 });
       if (!out?.image) throw new Error("no image returned");
       const bytes = Uint8Array.from(atob(out.image), (c) => c.charCodeAt(0));
-      this.sql.exec("UPDATE images SET image = ?, status = 'done', error = NULL WHERE key = ? AND style = ?", bytes.buffer, pic.key, pic.style);
+      this.sql.exec("UPDATE images SET image = ?, status = 'done', error = NULL, made = ? WHERE key = ? AND style = ?", bytes.buffer, Date.now(), pic.key, pic.style);
     } catch (x) {
       this.sql.exec("UPDATE images SET status = 'failed', error = ? WHERE key = ? AND style = ?", String(x?.message ?? x).slice(0, 300), pic.key, pic.style);
     }

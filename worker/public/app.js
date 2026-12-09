@@ -6,7 +6,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "";
-const PAGE = "page 8"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 9"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 const draftKey = "hj-draft";
 const LIMIT = 100;
@@ -50,7 +50,7 @@ async function load() {
 const STYLE_NAMES = { ink: "Ink", pen: "Pen", brush: "Brush", watercolor: "Watercolor" };
 const art = (e) => {
   const st = settings.style || "ink", s = e.images?.[st];
-  if (s === "done") return `<img src="/api/image/${esc(e.key)}/${esc(st)}" alt="A drawing of the poem">`;
+  if (s === "done") return `<img src="/api/image/${esc(e.key)}/${esc(st)}?v=${esc(e.image_v?.[st] || 0)}" alt="A drawing of the poem">`;
   if (s === "pending") return `<p class="wait"><span><span class="dot"></span>Drawing…</span></p>`;
   if (s === "failed") return `<p class="wait"><span>The drawing did not come out.<br><button class="turn" data-act="draw">Try again</button></span></p>`;
   return `<p class="wait"><span>No ${esc(STYLE_NAMES[st].toLowerCase())} drawing yet.<br><button class="turn" data-act="draw">Draw it in this style</button></span></p>`;
@@ -68,7 +68,7 @@ function slide(e) {
   const acts = e.decision === "saved" ? '<span class="badge">Kept</span>'
     : e.decision ? "" : '<span class="acts"><button data-act="discarded">Discard</button><button class="keep" data-act="saved">Save</button></span>';
   const tag = e.version ? `<span class="vtag">${esc(e.version.split(",")[0])}</span>` : "";
-  return `<div class="slide" data-k="${k}">${face}<div class="sub"><p class="hint">${tag}${settings.drawings ? "Tap to flip" : ""}</p>${acts}</div></div>`;
+  return `<div class="slide" data-k="${k}">${face}<div class="sub"><p class="hint">${tag}${settings.drawings ? (flipped.has(e.key) && e.images?.[settings.style || "ink"] === "done" ? '<button class="turn" data-act="redraw">Redraw</button>' : "Tap to flip") : ""}</p>${acts}</div></div>`;
 }
 
 // Claude's honest read of the poem, on its own card right after it.
@@ -132,6 +132,7 @@ document.body.addEventListener("click", async (ev) => {
     if (a === "another") { await api(`/api/entries/${k}/another`, {}); toEnd = k; }
     else if (a === "take") await api(`/api/entries/${k}/take`, {});
     else if (a === "draw") await api(`/api/entries/${k}/draw`, {});
+    else if (a === "redraw") await api(`/api/entries/${k}/redraw`, {});
     else if (a === "retry") await api(`/api/entries/${k}/retry`, {});
     else await api(`/api/entries/${k}/decision`, { decision: a });
     if (a === "discarded") showUndo(k);
