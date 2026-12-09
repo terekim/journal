@@ -77,18 +77,26 @@ function take(e) {
   return `<div class="slide" data-k="${esc(e.key)}"><div class="fc"><div class="in"><div class="f">${body}</div></div></div><div class="sub"></div></div>`;
 }
 
-let toEnd = null;
+let toEnd = null, view = "all", lastDiscard = null, toastT = null;
 function render() {
   const keep = {};
   document.querySelectorAll(".rail").forEach((r) => { keep[r.dataset.post] = r.scrollLeft; });
+  const kept = view === "kept";
   const posts = entries.filter((e) => !e.of).sort((a, b) => b.created_at - a.created_at);
-  $("feed").innerHTML = posts.map((p) => {
-    const cards = entries.filter((x) => (x.key === p.key || x.of === p.key) && x.decision !== "discarded").sort((a, b) => (a.of ? 1 : 0) - (b.of ? 1 : 0) || Number(a.key.slice(1)) - Number(b.key.slice(1)));
-    const n = cards.length + cards.filter((c) => c.status === "ready").length + 1;
+  const html = posts.map((p) => {
+    const cards = entries.filter((x) => (x.key === p.key || x.of === p.key) && (kept ? x.decision === "saved" : x.decision !== "discarded"))
+      .sort((a, b) => (a.of ? 1 : 0) - (b.of ? 1 : 0) || Number(a.key.slice(1)) - Number(b.key.slice(1)));
+    if (kept && !cards.length) return "";
+    const n = cards.length + cards.filter((c) => c.status === "ready").length + (kept ? 0 : 1);
+    const more = kept ? "" : `<div class="slide" data-k="${esc(p.key)}"><button class="more" data-act="another">+ Another one</button></div>`;
     return `<section class="post"><div class="ph"><p class="w">${esc(p.text)}</p><span class="when">${esc(fmt(p.created_at))}, ${esc(time(p.created_at))}</span></div>
-      <div class="rail" data-post="${esc(p.key)}" data-n="${n}">${cards.map((c) => slide(c) + take(c)).join("")}<div class="slide" data-k="${esc(p.key)}"><button class="more" data-act="another">+ Another one</button></div></div>
+      <div class="rail" data-post="${esc(p.key)}" data-n="${n}">${cards.map((c) => slide(c) + take(c)).join("")}${more}</div>
       <p class="count2">1 / ${n}</p></section>`;
   }).join("");
+  $("feed").innerHTML = html || (kept ? '<p class="empty">Nothing kept yet. Tap Save on a card you love.</p>' : "");
+  $("vAll").setAttribute("aria-pressed", !kept);
+  $("vKept").setAttribute("aria-pressed", kept);
+  $("view").hidden = !posts.length;
   document.querySelectorAll(".rail").forEach((r) => {
     const c = r.nextElementSibling, n = r.dataset.n;
     const upd = () => { const w = r.firstElementChild?.offsetWidth || 1; c.textContent = `${Math.min(n, Math.round(r.scrollLeft / (w + 12)) + 1)} / ${n}`; };
@@ -119,9 +127,36 @@ document.body.addEventListener("click", async (ev) => {
     else if (a === "take") await api(`/api/entries/${k}/take`, {});
     else if (a === "retry" || a === "retryArt") await api(`/api/entries/${k}/retry`, {});
     else await api(`/api/entries/${k}/decision`, { decision: a });
+    if (a === "discarded") showUndo(k);
     await load();
   } catch (x) { b.disabled = false; }
 });
+$("sendBtn").addEventListener("click", async () => {
+  const text = $("page").value.trim();
+  if (!text) return;
+  $("sendBtn").disabled = true;
+  try {
+    await api("/api/entries", { text });
+    $("page").value = ""; count();
+    try { localStorage.removeItem(draftKey); } catch (e) {}
+    view = "all";
+    await load();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (x) { if (x.message !== "locked") alertLine("Could not send this page. Your words are still in the box."); }
+  finally { $("sendBtn").disabled = false; }
+});
+function alertLine(t) { $("status").hidden = false; $("status").textContent = t; }
+function showUndo(k) {
+  lastDiscard = k; $("toast").hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { $("toast").hidden = true; lastDiscard = null; }, 7000);
+}
+$("undo").addEventListener("click", async () => {
+  const k = lastDiscard; $("toast").hidden = true; lastDiscard = null; clearTimeout(toastT);
+  if (!k) return;
+  try { await api(`/api/entries/${k}/decision`, { decision: "undo" }); await load(); } catch (x) {}
+});
+$("vAll").addEventListener("click", () => { view = "all"; render(); });
+$("vKept").addEventListener("click", () => { view = "kept"; render(); });
 const setArt = async (on) => { settings.drawings = on; render(); try { await api("/api/settings", { drawings: on }); await load(); } catch (x) {} };
 $("artOn").addEventListener("click", () => setArt(true));
 $("artOff").addEventListener("click", () => setArt(false));

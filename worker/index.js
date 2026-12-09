@@ -130,8 +130,10 @@ export class Journal extends DurableObject {
       if (!e) return json({ error: "missing" }, 404);
       if (act === "decision") {
         const { decision } = await req.json().catch(() => ({}));
-        if (!["saved", "discarded", "seen"].includes(decision)) return json({ error: "bad decision" }, 400);
-        this.sql.exec("UPDATE entries SET decision = ?, decided_at = ? WHERE key = ?", decision, Date.now(), key);
+        if (!["saved", "discarded", "seen", "undo"].includes(decision)) return json({ error: "bad decision" }, 400);
+        // "undo" takes back a discard, so the card comes back undecided.
+        if (decision === "undo") this.sql.exec("UPDATE entries SET decision = NULL, decided_at = NULL WHERE key = ? AND decision = 'discarded'", key);
+        else this.sql.exec("UPDATE entries SET decision = ?, decided_at = ? WHERE key = ?", decision, Date.now(), key);
         return json({ ok: true });
       }
       if (act === "another") return json({ key: await this.add(e.text, e.of || e.key, e.created_at) });
