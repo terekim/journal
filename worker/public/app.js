@@ -6,8 +6,9 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 18"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 19"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
+let flipT = null;
 const draftKey = "hj-draft";
 const LIMIT = 100;
 const count = () => { $("count").textContent = `${[...$("page").value].length} / ${LIMIT}`; };
@@ -127,7 +128,13 @@ document.body.addEventListener("click", async (ev) => {
   if (!b) return;
   const k = b.closest("[data-k]")?.dataset.k;
   const a = b.dataset.act;
-  if (a === "flip") { flipped.has(k) ? flipped.delete(k) : flipped.add(k); return render(); }
+  if (a === "flip") {
+    // Turn the card in place so the 3D turn animates, then re-render once it has landed (for the Redraw link).
+    flipped.has(k) ? flipped.delete(k) : flipped.add(k);
+    b.setAttribute("aria-pressed", flipped.has(k));
+    clearTimeout(flipT); flipT = setTimeout(render, 600);
+    return;
+  }
   b.disabled = true;
   try {
     if (a === "another") { await api(`/api/entries/${k}/another`, {}); toEnd = k; }

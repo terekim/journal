@@ -52,7 +52,7 @@ footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid va
 .post .ph{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 12px}
 .post .w{font:600 26px/1.2 var(--serif);letter-spacing:-.01em;margin:0;overflow-wrap:anywhere}
 .post .when{color:var(--faint);font-size:13px;flex:none}
-.rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:2px 20px 6px;scrollbar-width:none;overscroll-behavior-x:contain}
+.rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:-10px -20px -16px;padding:12px 20px 22px;scrollbar-width:none;overscroll-behavior-x:contain}
 .rail::-webkit-scrollbar{display:none}
 .slide{flex:0 0 84%;scroll-snap-align:center}
 .rail .slide:only-child{flex-basis:100%}
@@ -60,7 +60,7 @@ footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid va
 .fc .in{position:relative;width:100%;height:100%;transition:transform .55s cubic-bezier(.3,.7,.2,1);transform-style:preserve-3d}
 .fc[aria-pressed=true] .in{transform:rotateY(180deg)}
 @media(prefers-reduced-motion:reduce){.fc .in{transition:none}}
-.fc .f,.fc .b{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:22px;overflow:hidden;background:#fff;color:var(--ink);}
+.fc .f,.fc .b{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:22px;overflow:hidden;background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.06),0 8px 22px rgba(0,0,0,.09)}
 .fc .f::after,.fc .b::after{content:"";position:absolute;inset:0;border-radius:22px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1);pointer-events:none}
 .fc .b{transform:rotateY(180deg)}
 .fc img{width:100%;height:100%;object-fit:cover;display:block;transform:scale(1.1);mix-blend-mode:multiply;filter:brightness(1.14) contrast(1.06)} /* trims the edges, where the model fakes signatures */
@@ -115,6 +115,6 @@ footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid va
   </div>
   <div id="status" class="msg">Opening your journal…</div>
 </div>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>
