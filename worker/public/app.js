@@ -48,7 +48,7 @@ async function load() {
 
 const back = (e) => {
   if (!settings.drawings) return "";
-  if (e.has_image) return `<img src="/api/image/${esc(e.key)}" alt="A drawing of the haiku">`;
+  if (e.has_image) return `<img src="/api/image/${esc(e.key)}" alt="A drawing of the poem">`;
   if (e.image_status === "pending") return `<p class="wait"><span><span class="dot"></span>Drawing…</span></p>`;
   if (e.image_status === "failed") return `<p class="wait"><span>The drawing did not come out.<br><button class="turn" data-act="retry">Try again</button></span></p>`;
   return `<p class="wait">No drawing for this one.</p>`;
@@ -62,7 +62,7 @@ function render() {
       <div class="row"><button class="keep" data-act="seen">Thank you</button></div></div>` : `
     <div class="card${flipped.has(e.key) ? " flipped" : ""}" data-k="${esc(e.key)}"><span class="seal" aria-hidden="true">詩</span><p class="from">For your page of ${esc(fmt(e.created_at))}</p>
       ${settings.drawings ? `
-      <div class="front">${back(e)}<button class="turn" data-act="flip">Turn over to read the haiku</button></div>
+      <div class="front">${back(e)}<button class="turn" data-act="flip">Turn over to read the poem</button></div>
       <div class="back"><p class="poem">${esc(e.haiku)}</p><button class="turn" data-act="flip">Turn back to the drawing</button></div>` : `
       <div class="front"><p class="poem">${esc(e.haiku)}</p></div>`}
       <div class="row"><button data-act="discarded">Discard</button><button class="keep" data-act="saved">Save</button></div>
@@ -70,7 +70,7 @@ function render() {
 
   const waiting = entries.filter((e) => !e.decision && !open.includes(e));
   $("sealed").innerHTML = waiting.length ? `<section><h2>Being written</h2>${waiting.map((e) => {
-    const s = e.status === "pending" ? '<span class="dot"></span>Writing your card…' : "No haiku passed the checks this time.";
+    const s = e.status === "pending" ? '<span class="dot"></span>Writing your card…' : "This one did not come out. Try again.";
     const act = e.status === "failed" ? '<button data-act="retry">Try again</button>' : "";
     return `<div class="sealed" data-k="${esc(e.key)}"><div><p>Page of ${esc(fmt(e.created_at))}</p><p class="s">${s}</p></div>${act}</div>`;
   }).join("")}</section>` : "";

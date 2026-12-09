@@ -1,9 +1,9 @@
 // Haiku Journal on Cloudflare: one passphrase lock, one Durable Object that keeps the
 // entries in SQLite and writes cards in the background (alarm), and Workers AI for the
-// drawing on the card back. The haiku itself comes from src/lib/haiku.ts, variant "turn".
+// drawing on the card back. The poem comes from src/lib/word-poem.ts (listener, then a blind poet).
 import { DurableObject } from "cloudflare:workers";
 import Anthropic from "@anthropic-ai/sdk";
-import { MODEL, writeHaiku } from "../src/lib/haiku.ts";
+import { WORD_POEM_LABEL, writeWordPoem } from "../src/lib/word-poem.ts";
 
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -63,7 +63,7 @@ Describe one picture that shows it, for an illustrator. Name every concrete thin
 
 async function describeScene(env, haiku) {
   const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });
-  const r = await client.messages.create({ model: "claude-haiku-5-5", max_tokens: 400, messages: [{ role: "user", content: SCENE_PROMPT(haiku) }] });
+  const r = await client.messages.create({ model: "claude-haiku-5-5", max_tokens: 2000, messages: [{ role: "user", content: SCENE_PROMPT(haiku) }] });
   return r.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(" ").replace(/\s+/g, " ").trim().slice(0, 600);
 }
 
@@ -171,7 +171,12 @@ export class Journal extends DurableObject {
   async write(e) {
     let r;
     try {
-      r = await writeHaiku({ entry: e.text, variant: "turn" });
+      // The poet remembers recent poems so images do not repeat.
+      const recent = this.sql
+        .exec("SELECT haiku FROM entries WHERE status = 'ready' AND haiku IS NOT NULL ORDER BY made_at DESC LIMIT 30")
+        .toArray()
+        .map((x) => x.haiku);
+      r = await writeWordPoem({ word: e.text, recent, apiKey: this.env.JOURNAL_ANTHROPIC_KEY });
     } catch (x) {
       r = { ok: false, error: String(x?.message ?? x) };
     }
@@ -180,13 +185,12 @@ export class Journal extends DurableObject {
       return;
     }
     const crisis = !!r.crisis;
-    const b = r.brief || {};
-    const brief = { mode: b.mode, seen: b.seen, turn: b.turn, setting: b.setting, palette: b.sensory_palette };
+    const brief = r.brief || {};
     const draw = !crisis && this.setting("drawings", true);
     this.sql.exec(
       `UPDATE entries SET status = ?, haiku = ?, brief = ?, version = ?, survivors = ?, made_at = ?, error = NULL, image_status = ?
        WHERE key = ?`,
-      crisis ? "crisis" : "ready", r.letter, JSON.stringify(brief), `${r.promptVersion}, ${MODEL}`, r.survivors ?? 0, Date.now(),
+      crisis ? "crisis" : "ready", r.poem, JSON.stringify(brief), WORD_POEM_LABEL, 0, Date.now(),
       draw ? "pending" : null, e.key,
     );
   }
