@@ -1,4 +1,4 @@
-# Reference drawings for the "Line" style
+# Reference drawings for the "Line" and "Pen" styles
 
 Both public domain (CC0), chosen by Terence on 2026-12-09.
 
@@ -6,3 +6,10 @@ Both public domain (CC0), chosen by Terence on 2026-12-09.
   Art Institute of Chicago, https://www.artic.edu/artworks/42954 (public domain, CC0).
 - caldecott-66608.jpg: Randolph Caldecott (1846 to 1886), "A Check", pen and brown ink.
   Art Institute of Chicago, https://www.artic.edu/artworks/66608 (public domain, CC0).
+
+For "Pen" (pen and wash), with caldecott-42954.jpg above. Chosen by Claude on 2026-12-09 at Terence's go ahead.
+
+- rowlandson-363980.jpg: Thomas Rowlandson (1757 to 1827), "Dr. Syntax with a Balky Horse Before an Inn", watercolor, pen and ink.
+  Cropped to remove the signature. The Metropolitan Museum of Art, https://www.metmuseum.org/art/collection/search/363980 (Open Access, public domain).
+- daumier-334348.jpg: Honoré Daumier (1808 to 1879), "Sheet of Studies with a Dancer", black chalk, pen and black ink, gray wash.
+  Cropped to the dancer. The Metropolitan Museum of Art, https://www.metmuseum.org/art/collection/search/334348 (Open Access, public domain).

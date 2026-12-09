@@ -57,15 +57,21 @@ const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 // One drawing per card per style, so the same poem can be seen in each. "ink" is the original look.
 const STYLES = {
   ink: "minimal sumi-e ink brush drawing, black ink on plain white paper, no background color, simple confident brush strokes, lots of empty white space, quiet, no text, no color, no signature",
-  pen: "loose scratchy pen and ink illustration with splashy transparent watercolor washes, spidery energetic lines, gangly expressive figures with big gestures, whimsical vintage British children's book illustration, plain white paper, no background color, lots of white space, no text, no letters, no signature",
+  // Pen and wash, drawn by FLUX.2 [klein] from public domain Rowlandson, Daumier and Caldecott references (worker/public/refs).
+  penwash: "a loose quick pen and ink sketch with splashes of transparent watercolor wash, in the spirit of the reference drawings: spidery scratchy nib lines drawn fast and a little wobbly, a few loose blobs of pale color that spill past the lines, warm, playful and a little mischievous, the subject small with most of the plain white paper left empty, no background color, no text, no letters, no signature. Draw only this, not the people, horses or places in the references:",
   brush: "bold black brush ink drawing, thick expressive dry brush strokes, few simple shapes, flat black ink on plain white paper, no background color, modern hand drawn editorial illustration, lots of empty space, no color, no text, no letters, no signature",
   // Line is drawn by FLUX.2 [klein] with two public domain Caldecott drawings as references (worker/public/refs).
   line: "a loose lively pen and ink line drawing in the style of the reference drawings: quick confident nib lines, a little scratchy, light and playful, black ink line only, no shading washes, the subject small with most of the plain white paper left empty, no background color, no color, no text, no letters, no signature. Draw only this, not the people or animals in the references:",
   watercolor: "loose minimal hand painted watercolor, simple flat shapes, a few pale washes of muted blue and one small warm accent, wet bleeding edges, not realistic, not glossy, not digital, one small focal point, most of the plain white paper left empty, no background color, calm and airy, no outlines, no text, no letters, no signature",
 };
-const LINE_MODEL = "@cf/black-forest-labs/flux-2-klein-9b";
-const LINE_REFS = ["/refs/caldecott-42954.jpg", "/refs/caldecott-66608.jpg"];
-const styleOf = (s) => (s in STYLES ? s : "ink");
+const REF_MODEL = "@cf/black-forest-labs/flux-2-klein-9b";
+// Styles drawn from reference drawings, all public domain; see worker/public/refs/SOURCES.md.
+const REFS = {
+  line: ["/refs/caldecott-42954.jpg", "/refs/caldecott-66608.jpg"],
+  penwash: ["/refs/rowlandson-363980.jpg", "/refs/daumier-334348.jpg", "/refs/caldecott-42954.jpg"],
+};
+// The old FLUX.1 "pen" drawings stay stored, but "pen" now means the new pen and wash.
+const styleOf = (s) => (s === "pen" ? "penwash" : s in STYLES ? s : "ink");
 const SCENE_PROMPT = (h) => `Here is a short poem:
 
 ${h}
@@ -279,7 +285,7 @@ export class Journal extends DurableObject {
         scene = await describeScene(this.env, e.haiku);
         this.sql.exec("UPDATE entries SET scene = ? WHERE key = ?", scene, e.key);
       }
-      const out = pic.style === "line" ? await this.drawLine(scene)
+      const out = REFS[pic.style] ? await this.drawFromRefs(pic.style, scene)
         : await this.env.AI.run(IMAGE_MODEL, { prompt: `${STYLES[styleOf(pic.style)]}. ${scene}`, steps: 8 });
       if (!out?.image) throw new Error("no image returned: " + JSON.stringify(out ?? null).slice(0, 200));
       const bytes = Uint8Array.from(atob(out.image), (c) => c.charCodeAt(0));
@@ -289,19 +295,19 @@ export class Journal extends DurableObject {
     }
   }
 
-  // FLUX.2 takes multipart form data; the references go in as input_image_0 and input_image_1 (each under 512px).
-  async drawLine(scene) {
+  // FLUX.2 takes multipart form data; the references go in as input_image_0 to input_image_3 (each under 512px).
+  async drawFromRefs(style, scene) {
     const form = new FormData();
-    form.append("prompt", `${STYLES.line} ${scene}`);
+    form.append("prompt", `${STYLES[style]} ${scene}`);
     form.append("width", "1024");
     form.append("height", "1024");
-    for (const [i, path] of LINE_REFS.entries()) {
+    for (const [i, path] of REFS[style].entries()) {
       const r = await this.env.ASSETS.fetch(new Request("https://assets.local" + path));
       if (!r.ok) throw new Error("reference missing: " + path);
       form.append(`input_image_${i}`, new Blob([await r.arrayBuffer()], { type: "image/jpeg" }), path.split("/").pop());
     }
     const body = new Response(form);
-    return this.env.AI.run(LINE_MODEL, { multipart: { body: body.body, contentType: body.headers.get("content-type") } });
+    return this.env.AI.run(REF_MODEL, { multipart: { body: body.body, contentType: body.headers.get("content-type") } });
   }
 
   async read(e) {

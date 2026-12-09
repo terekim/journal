@@ -6,7 +6,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "";
-const PAGE = "page 12"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 13"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 const draftKey = "hj-draft";
 const LIMIT = 100;
@@ -47,7 +47,7 @@ async function load() {
   }
 }
 
-const STYLE_NAMES = { ink: "Ink", pen: "Pen", brush: "Brush", watercolor: "Watercolor", line: "Line" };
+const STYLE_NAMES = { ink: "Ink", penwash: "Pen", brush: "Brush", watercolor: "Watercolor", line: "Line" };
 const art = (e) => {
   const st = settings.style || "ink", s = e.images?.[st];
   if (s === "done") return `<img src="/api/image/${esc(e.key)}/${esc(st)}?v=${esc(e.image_v?.[st] || 0)}" alt="A drawing of the poem">`;
