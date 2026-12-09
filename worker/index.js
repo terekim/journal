@@ -4,6 +4,7 @@
 import { DurableObject } from "cloudflare:workers";
 import Anthropic from "@anthropic-ai/sdk";
 import { WORD_POEM_LABEL, writeWordPoem } from "../src/lib/word-poem.ts";
+import { WORD_POEM_VERSION } from "../src/lib/prompts/word-poem.ts";
 
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -129,7 +130,7 @@ export class Journal extends DurableObject {
     const m = req.method;
     let hit;
     if (p === "/api/state" && m === "GET") {
-      return json({ entries: this.list(), settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "ink")) } });
+      return json({ entries: this.list(), live: WORD_POEM_VERSION, settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "ink")) } });
     }
     if (p === "/api/entries" && m === "POST") {
       const { text } = await req.json().catch(() => ({}));

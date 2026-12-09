@@ -5,7 +5,8 @@ const fmt = (ts) => new Date(ts).toLocaleDateString(undefined, { weekday: "short
 const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 $("today").textContent = fmt(Date.now());
 
-let entries = [], settings = { drawings: true }, poll = null;
+let entries = [], settings = { drawings: true }, poll = null, live = "";
+const PAGE = "page 7"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 const draftKey = "hj-draft";
 const LIMIT = 100;
@@ -35,7 +36,7 @@ $("logout").addEventListener("click", async () => { await fetch("/api/logout", {
 async function load() {
   try {
     const s = await api("/api/state");
-    entries = s.entries; settings = s.settings;
+    entries = s.entries; settings = s.settings; live = s.live || "";
     $("status").hidden = true; $("lock").hidden = true; $("app").hidden = false;
     render();
     const busy = entries.some((e) => e.status === "pending" || e.take_status === "pending" || Object.values(e.images || {}).includes("pending"));
@@ -66,7 +67,8 @@ function slide(e) {
     : `<div class="fc"><div class="in"><div class="f">${poem(e)}</div></div></div>`;
   const acts = e.decision === "saved" ? '<span class="badge">Kept</span>'
     : e.decision ? "" : '<span class="acts"><button data-act="discarded">Discard</button><button class="keep" data-act="saved">Save</button></span>';
-  return `<div class="slide" data-k="${k}">${face}<div class="sub"><p class="hint">${settings.drawings ? (flipped.has(e.key) ? "Tap to read" : "Tap for the drawing") : ""}</p>${acts}</div></div>`;
+  const tag = e.version ? `<span class="vtag">${esc(e.version.split(",")[0])}</span>` : "";
+  return `<div class="slide" data-k="${k}">${face}<div class="sub"><p class="hint">${tag}${settings.drawings ? "Tap to flip" : ""}</p>${acts}</div></div>`;
 }
 
 // Claude's honest read of the poem, on its own card right after it.
@@ -113,8 +115,7 @@ function render() {
   document.querySelectorAll("#styles button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.style === (settings.style || "ink")));
   $("styles").hidden = !settings.drawings || !posts.length;
   $("artOff").setAttribute("aria-pressed", !settings.drawings);
-  const v = entries.find((e) => e.version);
-  $("ver").textContent = v ? `Prompts and model: ${v.version}.` : "";
+  $("ver").textContent = `Live poet: ${live || "unknown"}. ${PAGE}.`;
 }
 
 document.body.addEventListener("keydown", (ev) => {
