@@ -81,7 +81,7 @@ footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid va
 .empty{color:var(--mute);text-align:center;margin:10px 0 40px}
 .count2{color:var(--faint);font-size:12px;text-align:center;margin:4px 0 0}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:rgba(29,29,31,.92);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:#fff;border-radius:999px;padding:6px 6px 6px 20px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:10;font-size:15px;white-space:nowrap}
-.toast[hidden]{display:none}
+.toast[hidden]{display:none}#styles[hidden]{display:none}#styles{display:flex;margin:-14px 0 26px}#styles button{flex:1;padding:0 8px}
 .toast button{min-height:36px;padding:0 14px;background:transparent;color:#2997ff;font-weight:600}
 </style>
 
@@ -104,9 +104,10 @@ footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid va
       <button class="primary" id="sendBtn">Send</button>
     </section>
     <div class="bar" id="bar"><div class="seg" id="view"><button id="vAll" aria-pressed="true">All</button><button id="vKept" aria-pressed="false">Kept</button></div><button class="link" id="copyAll">Copy all</button></div>
+    <div class="seg" id="styles" aria-label="Drawing style"><button data-style="ink">Ink</button><button data-style="pen">Pen</button><button data-style="brush">Brush</button><button data-style="watercolor">Watercolor</button></div>
     <div id="feed"></div>
     <div class="toast" id="toast" hidden role="status"><span>Card discarded.</span><button id="undo">Undo</button></div>
-    <section><h2>Drawings</h2><p class="hint">Show the haiku first, with its drawing on the back, or keep it text only.</p><div class="seg"><button id="artOn" aria-pressed="true">Drawing</button><button id="artOff" aria-pressed="false">Text only</button></div></section>
+    <section><h2>Drawings</h2><p class="hint">Show the haiku first, with its drawing on the back, or keep it text only. Pick a drawing style above your cards; tap Draw on an older card to see it in that style too.</p><div class="seg"><button id="artOn" aria-pressed="true">Drawing</button><button id="artOff" aria-pressed="false">Text only</button></div></section>
     <footer><p>Private to you: your words live in your own Cloudflare account, behind your passphrase. Claude writes each poem; Cloudflare draws the picture. <span id="ver"></span> <button class="link" id="logout">Lock</button></p></footer>
   </div>
   <div id="status" class="msg">Opening your journal…</div>

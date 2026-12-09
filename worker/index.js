@@ -53,8 +53,14 @@ export default {
 
 // ---- Drawing for the card back. DRAFT prompts by Claude, not Terence's tested text. ----
 const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
-const STYLE =
-  "minimal sumi-e ink brush drawing, black ink on off-white paper, simple confident brush strokes, lots of empty white space, quiet, no text, no color";
+// One drawing per card per style, so the same poem can be seen in each. "ink" is the original look.
+const STYLES = {
+  ink: "minimal sumi-e ink brush drawing, black ink on off-white paper, simple confident brush strokes, lots of empty white space, quiet, no text, no color",
+  pen: "loose scratchy pen and ink illustration with splashy transparent watercolor washes, spidery energetic lines, gangly expressive figures with big gestures, whimsical vintage British children's book illustration, warm cream paper, lots of white space, no text, no letters",
+  brush: "bold black brush ink drawing, thick expressive dry brush strokes, few simple shapes, flat black ink on warm off-white paper, modern hand drawn editorial illustration, lots of empty space, no color, no text, no letters",
+  watercolor: "minimal soft watercolor painting, a few pale washes of muted blue and one small warm accent, wet bleeding edges, one small focal point, most of the cream paper left empty, calm and airy, no outlines, no text, no letters",
+};
+const styleOf = (s) => (s in STYLES ? s : "ink");
 const SCENE_PROMPT = (h) => `Here is a haiku:
 
 ${h}
@@ -101,6 +107,13 @@ export class Journal extends DurableObject {
       decision TEXT, decided_at INTEGER, image BLOB, image_status TEXT, scene TEXT, error TEXT)`);
     this.sql.exec("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)");
     for (const c of ["take TEXT", "take_status TEXT"]) try { this.sql.exec(`ALTER TABLE entries ADD COLUMN ${c}`); } catch (x) {}
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS images(key TEXT NOT NULL, style TEXT NOT NULL, status TEXT NOT NULL, image BLOB, error TEXT,
+      PRIMARY KEY(key, style))`);
+    // Drawings made before styles existed are the "ink" style. Copy them over once (the old column is left as it was).
+    this.sql.exec(`INSERT OR IGNORE INTO images(key, style, status, image)
+      SELECT key, 'ink', CASE WHEN image IS NOT NULL THEN 'done' WHEN image_status = 'failed' THEN 'failed' ELSE 'pending' END, image
+      FROM entries WHERE image IS NOT NULL OR image_status IN ('pending', 'failed')`);
+    this.sql.exec("UPDATE entries SET image_status = 'moved' WHERE image_status IN ('pending', 'failed', 'done')");
   }
 
   setting(k, fallback) {
@@ -116,7 +129,7 @@ export class Journal extends DurableObject {
     const m = req.method;
     let hit;
     if (p === "/api/state" && m === "GET") {
-      return json({ entries: this.list(), settings: { drawings: this.setting("drawings", true) } });
+      return json({ entries: this.list(), settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "ink")) } });
     }
     if (p === "/api/entries" && m === "POST") {
       const { text } = await req.json().catch(() => ({}));
@@ -124,7 +137,7 @@ export class Journal extends DurableObject {
       if (!t) return json({ error: "empty" }, 400);
       return json({ key: await this.add(t, null, Date.now()) });
     }
-    if ((hit = p.match(/^\/api\/entries\/(e\d+)\/(decision|another|retry|take)$/)) && m === "POST") {
+    if ((hit = p.match(/^\/api\/entries\/(e\d+)\/(decision|another|retry|take|draw)$/)) && m === "POST") {
       const [, key, act] = hit;
       const e = this.row(key);
       if (!e) return json({ error: "missing" }, 404);
@@ -143,23 +156,20 @@ export class Journal extends DurableObject {
         return json({ ok: true });
       }
       if (e.status === "failed") this.sql.exec("UPDATE entries SET status = 'pending', error = NULL WHERE key = ?", key);
-      if (e.status === "ready" && e.image_status === "failed") this.sql.exec("UPDATE entries SET image_status = 'pending' WHERE key = ?", key);
+      if (act === "draw" && e.status === "ready") this.queueDrawing(key);
       await this.kick();
       return json({ ok: true });
     }
-    if ((hit = p.match(/^\/api\/image\/(e\d+)$/)) && m === "GET") {
-      const r = this.sql.exec("SELECT image FROM entries WHERE key = ?", hit[1]).toArray()[0];
+    if ((hit = p.match(/^\/api\/image\/(e\d+)\/(\w+)$/)) && m === "GET") {
+      const r = this.sql.exec("SELECT image FROM images WHERE key = ? AND style = ?", hit[1], hit[2]).toArray()[0];
       if (!r || !r.image) return new Response("not found", { status: 404 });
       return new Response(r.image, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=31536000, immutable" } });
     }
     if (p === "/api/settings" && m === "POST") {
-      const { drawings } = await req.json().catch(() => ({}));
-      this.sql.exec("INSERT OR REPLACE INTO settings(k, v) VALUES('drawings', ?)", JSON.stringify(!!drawings));
-      if (drawings) {
-        this.sql.exec(`UPDATE entries SET image_status = 'pending'
-          WHERE status = 'ready' AND image IS NULL AND image_status IS NULL AND (decision IS NULL OR decision = 'saved')`);
-        await this.kick();
-      }
+      const body = await req.json().catch(() => ({}));
+      if ("drawings" in body) this.sql.exec("INSERT OR REPLACE INTO settings(k, v) VALUES('drawings', ?)", JSON.stringify(!!body.drawings));
+      // Changing the style draws nothing by itself: older cards get a "Draw it in this style" button instead.
+      if ("style" in body) this.sql.exec("INSERT OR REPLACE INTO settings(k, v) VALUES('style', ?)", JSON.stringify(styleOf(body.style)));
       return json({ ok: true });
     }
     return json({ error: "not found" }, 404);
@@ -175,11 +185,18 @@ export class Journal extends DurableObject {
   }
 
   list() {
-    return this.sql
-      .exec(`SELECT key, text, created_at, of, status, haiku, brief, version, decision, image_status, error, take, take_status,
-             image IS NOT NULL AS has_image FROM entries ORDER BY created_at DESC, key DESC`)
-      .toArray()
-      .map((r) => ({ ...r, brief: r.brief ? JSON.parse(r.brief) : null, take: r.take ? JSON.parse(r.take) : null, has_image: !!r.has_image }));
+    const rows = this.sql
+      .exec(`SELECT key, text, created_at, of, status, haiku, brief, version, decision, error, take, take_status
+             FROM entries ORDER BY created_at DESC, key DESC`)
+      .toArray();
+    const pics = {};
+    for (const i of this.sql.exec("SELECT key, style, status FROM images").toArray()) (pics[i.key] ??= {})[i.style] = i.status;
+    return rows.map((r) => ({ ...r, brief: r.brief ? JSON.parse(r.brief) : null, take: r.take ? JSON.parse(r.take) : null, images: pics[r.key] || {} }));
+  }
+
+  queueDrawing(key) {
+    this.sql.exec(`INSERT INTO images(key, style, status) VALUES(?, ?, 'pending')
+      ON CONFLICT(key, style) DO UPDATE SET status = 'pending', error = NULL WHERE status = 'failed'`, key, styleOf(this.setting("style", "ink")));
   }
 
   async kick() {
@@ -189,14 +206,14 @@ export class Journal extends DurableObject {
   // One job per run: write a pending card first, else draw a pending picture, else read a poem. Then go again if more wait.
   async alarm() {
     const card = this.sql.exec("SELECT * FROM entries WHERE status = 'pending' ORDER BY key LIMIT 1").toArray()[0];
-    const pic = card ? null : this.sql.exec("SELECT * FROM entries WHERE status = 'ready' AND image_status = 'pending' ORDER BY key LIMIT 1").toArray()[0];
+    const pic = card ? null : this.sql.exec("SELECT key, style FROM images WHERE status = 'pending' ORDER BY key LIMIT 1").toArray()[0];
     const tk = card || pic ? null : this.sql.exec("SELECT * FROM entries WHERE status = 'ready' AND take_status = 'pending' ORDER BY key LIMIT 1").toArray()[0];
     if (card) await this.write(card);
     else if (pic) await this.draw(pic);
     else if (tk) await this.read(tk);
     const left = this.sql
-      .exec(`SELECT COUNT(*) AS n FROM entries WHERE status = 'pending'
-             OR (status = 'ready' AND (image_status = 'pending' OR take_status = 'pending'))`)
+      .exec(`SELECT (SELECT COUNT(*) FROM entries WHERE status = 'pending' OR (status = 'ready' AND take_status = 'pending'))
+             + (SELECT COUNT(*) FROM images WHERE status = 'pending') AS n`)
       .toArray()[0].n;
     if (left) await this.ctx.storage.setAlarm(Date.now() + 50);
   }
@@ -221,22 +238,29 @@ export class Journal extends DurableObject {
     const brief = r.brief || {};
     const draw = !crisis && this.setting("drawings", true);
     this.sql.exec(
-      `UPDATE entries SET status = ?, haiku = ?, brief = ?, version = ?, survivors = ?, made_at = ?, error = NULL, image_status = ?, take = NULL, take_status = ?
+      `UPDATE entries SET status = ?, haiku = ?, brief = ?, version = ?, survivors = ?, made_at = ?, error = NULL, take = NULL, take_status = ?
        WHERE key = ?`,
       crisis ? "crisis" : "ready", r.poem, JSON.stringify(brief), WORD_POEM_LABEL, 0, Date.now(),
-      draw ? "pending" : null, crisis ? null : "pending", e.key,
+      crisis ? null : "pending", e.key,
     );
+    if (draw) this.queueDrawing(e.key);
   }
 
-  async draw(e) {
+  // The scene is described once per card and reused for every style.
+  async draw(pic) {
     try {
-      const scene = await describeScene(this.env, e.haiku);
-      const out = await this.env.AI.run(IMAGE_MODEL, { prompt: `${scene} ${STYLE}`, steps: 8 });
+      const e = this.row(pic.key);
+      let scene = e.scene;
+      if (!scene) {
+        scene = await describeScene(this.env, e.haiku);
+        this.sql.exec("UPDATE entries SET scene = ? WHERE key = ?", scene, e.key);
+      }
+      const out = await this.env.AI.run(IMAGE_MODEL, { prompt: `${STYLES[styleOf(pic.style)]}. ${scene}`, steps: 8 });
       if (!out?.image) throw new Error("no image returned");
       const bytes = Uint8Array.from(atob(out.image), (c) => c.charCodeAt(0));
-      this.sql.exec("UPDATE entries SET image = ?, image_status = 'done', scene = ? WHERE key = ?", bytes.buffer, scene, e.key);
+      this.sql.exec("UPDATE images SET image = ?, status = 'done', error = NULL WHERE key = ? AND style = ?", bytes.buffer, pic.key, pic.style);
     } catch (x) {
-      this.sql.exec("UPDATE entries SET image_status = 'failed', error = ? WHERE key = ?", "drawing: " + String(x?.message ?? x), e.key);
+      this.sql.exec("UPDATE images SET status = 'failed', error = ? WHERE key = ? AND style = ?", String(x?.message ?? x).slice(0, 300), pic.key, pic.style);
     }
   }
 

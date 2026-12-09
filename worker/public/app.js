@@ -38,7 +38,7 @@ async function load() {
     entries = s.entries; settings = s.settings;
     $("status").hidden = true; $("lock").hidden = true; $("app").hidden = false;
     render();
-    const busy = entries.some((e) => e.status === "pending" || e.image_status === "pending" || e.take_status === "pending");
+    const busy = entries.some((e) => e.status === "pending" || e.take_status === "pending" || Object.values(e.images || {}).includes("pending"));
     clearTimeout(poll);
     if (busy) poll = setTimeout(load, 4000);
   } catch (x) {
@@ -46,11 +46,13 @@ async function load() {
   }
 }
 
+const STYLE_NAMES = { ink: "Ink", pen: "Pen", brush: "Brush", watercolor: "Watercolor" };
 const art = (e) => {
-  if (e.has_image) return `<img src="/api/image/${esc(e.key)}" alt="A drawing of the poem">`;
-  if (e.image_status === "pending") return `<p class="wait"><span><span class="dot"></span>Drawing…</span></p>`;
-  if (e.image_status === "failed") return `<p class="wait"><span>The drawing did not come out.<br><button class="turn" data-act="retryArt">Try again</button></span></p>`;
-  return `<p class="wait">No drawing for this one.</p>`;
+  const st = settings.style || "ink", s = e.images?.[st];
+  if (s === "done") return `<img src="/api/image/${esc(e.key)}/${esc(st)}" alt="A drawing of the poem">`;
+  if (s === "pending") return `<p class="wait"><span><span class="dot"></span>Drawing…</span></p>`;
+  if (s === "failed") return `<p class="wait"><span>The drawing did not come out.<br><button class="turn" data-act="draw">Try again</button></span></p>`;
+  return `<p class="wait"><span>No ${esc(STYLE_NAMES[st].toLowerCase())} drawing yet.<br><button class="turn" data-act="draw">Draw it in this style</button></span></p>`;
 };
 const poem = (e) => `<div class="txt"><p class="poem">${esc(e.haiku)}</p></div>`;
 
@@ -108,6 +110,8 @@ function render() {
   });
 
   $("artOn").setAttribute("aria-pressed", settings.drawings);
+  document.querySelectorAll("#styles button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.style === (settings.style || "ink")));
+  $("styles").hidden = !settings.drawings || !posts.length;
   $("artOff").setAttribute("aria-pressed", !settings.drawings);
   const v = entries.find((e) => e.version);
   $("ver").textContent = v ? `Prompts and model: ${v.version}.` : "";
@@ -126,7 +130,8 @@ document.body.addEventListener("click", async (ev) => {
   try {
     if (a === "another") { await api(`/api/entries/${k}/another`, {}); toEnd = k; }
     else if (a === "take") await api(`/api/entries/${k}/take`, {});
-    else if (a === "retry" || a === "retryArt") await api(`/api/entries/${k}/retry`, {});
+    else if (a === "draw") await api(`/api/entries/${k}/draw`, {});
+    else if (a === "retry") await api(`/api/entries/${k}/retry`, {});
     else await api(`/api/entries/${k}/decision`, { decision: a });
     if (a === "discarded") showUndo(k);
     await load();
@@ -182,6 +187,12 @@ $("copyAll").addEventListener("click", async () => {
   }
   b.textContent = ok ? "Copied" : "Could not copy";
   setTimeout(() => { b.textContent = "Copy all"; }, 2000);
+});
+$("styles").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-style]");
+  if (!b) return;
+  settings.style = b.dataset.style; render();
+  try { await api("/api/settings", { style: b.dataset.style }); } catch (x) {}
 });
 const setArt = async (on) => { settings.drawings = on; render(); try { await api("/api/settings", { drawings: on }); await load(); } catch (x) {} };
 $("artOn").addEventListener("click", () => setArt(true));
