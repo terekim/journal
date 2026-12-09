@@ -6,7 +6,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "";
-const PAGE = "page 7"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 8"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 const draftKey = "hj-draft";
 const LIMIT = 100;
@@ -171,7 +171,7 @@ function asText() {
     const cards = entries.filter((x) => (x.key === p.key || x.of === p.key) && x.status === "ready")
       .sort((a, b) => (a.of ? 1 : 0) - (b.of ? 1 : 0) || Number(a.key.slice(1)) - Number(b.key.slice(1)));
     const body = cards.map((c, i) => {
-      const lines = [`Card ${i + 1}${c.decision === "saved" ? " (kept)" : c.decision === "discarded" ? " (discarded)" : ""}`, c.haiku];
+      const lines = [`Card ${i + 1}${c.version ? ", " + c.version.split(",")[0] : ""}${c.decision === "saved" ? " (kept)" : c.decision === "discarded" ? " (discarded)" : ""}`, c.haiku];
       if (c.brief) lines.push(`Brief: ${[c.brief.underneath, c.brief.tone, c.brief.place].filter(Boolean).join(" | ")}`);
       if (c.take) lines.push(`Read: ${c.take.rating}/10, ${c.take.why} ${c.take.reading}`);
       return lines.join("\n");
