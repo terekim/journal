@@ -60,11 +60,11 @@ function slide(e) {
   if (e.status === "failed") return `<div class="slide" data-k="${k}"><div class="fc"><div class="in"><div class="f"><p class="wait">This one did not come out.</p></div></div></div><div class="sub"><span></span><span class="acts"><button data-act="retry">Try again</button></span></div></div>`;
   if (e.status === "crisis") return `<div class="slide" data-k="${k}"><div class="fc"><div class="in"><div class="f"><div class="txt"><p class="note">${esc(e.haiku)}</p></div></div></div></div><div class="sub"><span></span>${e.decision ? "" : '<span class="acts"><button class="keep" data-act="seen">Thank you</button></span>'}</div></div>`;
   const face = settings.drawings
-    ? `<div class="fc" role="button" tabindex="0" data-act="flip" aria-pressed="${flipped.has(e.key)}" aria-label="Turn the card over"><div class="in"><div class="f">${art(e)}</div><div class="b">${poem(e)}</div></div></div>`
+    ? `<div class="fc" role="button" tabindex="0" data-act="flip" aria-pressed="${flipped.has(e.key)}" aria-label="Turn the card over"><div class="in"><div class="f">${poem(e)}</div><div class="b">${art(e)}</div></div></div>`
     : `<div class="fc"><div class="in"><div class="f">${poem(e)}</div></div></div>`;
   const acts = e.decision === "saved" ? '<span class="badge">Kept</span>'
     : e.decision ? "" : '<span class="acts"><button data-act="discarded">Discard</button><button class="keep" data-act="saved">Save</button></span>';
-  return `<div class="slide" data-k="${k}">${face}<div class="sub"><p class="hint">${settings.drawings ? (flipped.has(e.key) ? "Tap for the drawing" : "Tap to read") : ""}</p>${acts}</div></div>`;
+  return `<div class="slide" data-k="${k}">${face}<div class="sub"><p class="hint">${settings.drawings ? (flipped.has(e.key) ? "Tap to read" : "Tap for the drawing") : ""}</p>${acts}</div></div>`;
 }
 
 // Claude's honest read of the poem, on its own card right after it.
