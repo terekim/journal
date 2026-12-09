@@ -58,7 +58,7 @@ const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const STYLES = {
   ink: "minimal sumi-e ink brush drawing, black ink on plain white paper, no background color, simple confident brush strokes, lots of empty white space, quiet, no text, no color, no signature",
   // Pen and wash, drawn by FLUX.2 [klein] from public domain Rowlandson, Daumier and Caldecott references (worker/public/refs).
-  penwash: "a quick loose pen and ink doodle with a few splashes of transparent watercolor wash, in the spirit of the reference drawings: a handful of fast, wobbly, scratchy nib lines, outlines only, no cross-hatching, no shading lines, no rendering, deliberately unfinished, as if dashed off in under a minute, a few loose pale blobs of color that spill past the lines, warm, playful and a little mischievous, the subject small with most of the plain white paper left empty, no background color, no text, no letters, no signature. Draw only this, not the people, horses or places in the references:",
+  penwash: "a quick, loose, whimsical pen and ink sketch with a few splashes of transparent watercolor wash, in the spirit of the reference drawings: very few lines, fast, wobbly and scratchy, crooked simplified shapes with a little playful exaggeration, not realistic, not accurate, outlines only, no hatching, no cross-hatching, no shading lines, deliberately unfinished, as if dashed off in under a minute, a few loose pale blobs of color that spill past the lines, warm, playful and a little mischievous, the subject small with most of the plain white paper left empty, no background color, no text, no letters, no signature. Draw only this, not the people, horses or places in the references:",
   brush: "bold black brush ink drawing, thick expressive dry brush strokes, few simple shapes, flat black ink on plain white paper, no background color, modern hand drawn editorial illustration, lots of empty space, no color, no text, no letters, no signature",
   // Line is drawn by FLUX.2 [klein] with two public domain Caldecott drawings as references (worker/public/refs).
   line: "a loose lively pen and ink line drawing in the style of the reference drawings: quick confident nib lines, a little scratchy, light and playful, black ink line only, no shading washes, the subject small with most of the plain white paper left empty, no background color, no color, no text, no letters, no signature. Draw only this, not the people or animals in the references:",
@@ -68,7 +68,7 @@ const REF_MODEL = "@cf/black-forest-labs/flux-2-klein-9b";
 // Styles drawn from reference drawings, all public domain; see worker/public/refs/SOURCES.md.
 const REFS = {
   line: ["/refs/caldecott-42954.jpg", "/refs/caldecott-66608.jpg"],
-  penwash: ["/refs/rowlandson-363980.jpg", "/refs/daumier-334348.jpg", "/refs/caldecott-42954.jpg"],
+  penwash: ["/refs/rowlandson-363980.jpg", "/refs/daumier-334348.jpg"],
 };
 // The old FLUX.1 "pen" drawings stay stored, but "pen" now means the new pen and wash.
 const styleOf = (s) => (s === "pen" ? "penwash" : s in STYLES ? s : "ink");
@@ -76,7 +76,7 @@ const SCENE_PROMPT = (h) => `Here is a short poem:
 
 ${h}
 
-Describe one simple picture for an illustrator to draw for it. Pick the single most telling thing the poem actually shows and describe just that, literally and plainly, exactly as the poem has it, small on the page with lots of empty space around it. Leave people out unless the poem cannot be drawn without one; then show only a hand or one small distant figure. Nothing with writing on it: no paper, notes, cards, signs, labels, books or screens. Do not name feelings or symbols. One short sentence. Reply with the description only.`;
+Describe one simple picture for an illustrator to draw for it. Pick the single most telling moment the poem actually shows and get its action right, exactly as the poem has it. If someone is doing something, show just their hands doing it: no faces, and no whole people unless the poem cannot be drawn without one. Keep it to the fewest things needed, small on the page with lots of empty space around it. Nothing with writing on it: no paper, notes, cards, signs, labels, books or screens. Do not name feelings or symbols. One short sentence. Reply with the description only.`;
 
 async function describeScene(env, haiku) {
   const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });

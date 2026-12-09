@@ -7,7 +7,7 @@ Both public domain (CC0), chosen by Terence on 2026-12-09.
 - caldecott-66608.jpg: Randolph Caldecott (1846 to 1886), "A Check", pen and brown ink.
   Art Institute of Chicago, https://www.artic.edu/artworks/66608 (public domain, CC0).
 
-For "Pen" (pen and wash), with caldecott-42954.jpg above. Chosen by Claude on 2026-12-09 at Terence's go ahead.
+For "Pen" (pen and wash). caldecott-42954.jpg was also used for Pen until 2026-12-09, then dropped as too densely hatched. Chosen by Claude on 2026-12-09 at Terence's go ahead.
 
 - rowlandson-363980.jpg: Thomas Rowlandson (1757 to 1827), "Dr. Syntax with a Balky Horse Before an Inn", watercolor, pen and ink.
   Cropped to remove the signature. The Metropolitan Museum of Art, https://www.metmuseum.org/art/collection/search/363980 (Open Access, public domain).
