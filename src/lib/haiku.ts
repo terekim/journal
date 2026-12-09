@@ -26,6 +26,7 @@ import {
   ANALYST_TURN_ADDITION,
   CRISIS_NOTE,
   FORMS,
+  SENRYU_CRITIC_PROMPT,
   HAIKU_TURN_PROMPT_VERSION,
   MODES,
   POET_TURN_ADDITION,
@@ -217,11 +218,14 @@ export function compile(
 }
 
 // ---- Stage 4: critic & taste reranker ----
-async function critique(brief: Brief, profile: SilentProfile, candidates: Candidate[]): Promise<Candidate> {
+async function critique(brief: Brief, profile: SilentProfile, candidates: Candidate[], word?: string): Promise<Candidate> {
   if (candidates.length === 1) return candidates[0];
+  // Variant "turn": a senryu goes to its own critic, which also sees the word.
+  const senryu = brief.form === "senryu";
   const list = candidates.map((c, i) => `${i + 1}.\n${c.text}`).join("\n\n");
   const content = `${JSON.stringify(
     {
+      ...(senryu ? { word } : {}),
       sensory_palette: brief.sensory_palette,
       saved_domains: profile.taste_vector.saved_domains,
       discarded_domains: profile.taste_vector.discarded_domains,
@@ -232,7 +236,7 @@ async function critique(brief: Brief, profile: SilentProfile, candidates: Candid
   const response = await getClient().beta.messages.create({
     model: CRITIC_MODEL,
     max_tokens: 4000,
-    system: HAIKU_CRITIC_PROMPT,
+    system: senryu ? SENRYU_CRITIC_PROMPT : HAIKU_CRITIC_PROMPT,
     messages: [{ role: "user", content }],
   });
   const n = parseInt(text(response).match(/\d+/)?.[0] ?? "1", 10);
@@ -277,7 +281,7 @@ export async function writeHaiku(input: {
     }
 
     // Stage 4.
-    const winner = await critique(brief, profile, pass);
+    const winner = await critique(brief, profile, pass, word);
     const promptVersion = variant ? VERSION[variant] : HAIKU_PROMPT_VERSION;
     return { ok: true, letter: winner.text, promptVersion, brief, survivors: pass.length };
   } catch (error) {

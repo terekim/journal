@@ -20,6 +20,15 @@ export const HAIKU_TURN_PROMPT_VERSION = "blind-v1+turn-draft5";
 
 export const FORMS = ["haiku", "senryu"] as const;
 
+// draft5 (Terence's idea): senryu get their own critic; haiku keep his tested critic.
+// DRAFT, written by Claude for Terence to edit. Same shape as his critic.
+export const SENRYU_CRITIC_PROMPT = `Score each candidate senryu (1–10) against three weighted criteria and select only the single highest-scoring winner:
+ * Recognition (40%): Would the person who wrote today's word smile and think "that's me"? One small, true, everyday human moment.
+ * Wink (35%): Does line 3 land a gentle, warm twist or irony? Never mean, never a moral or lesson.
+ * Plainness (25%): Plain everyday words and concrete details, no greeting-card lines.
+
+Reply with only the number of the winning candidate.`;
+
 // Code picks one at random per card and passes it to the analyst as today_setting.
 export const SETTINGS = [
   "a city street", "the sea or a harbor", "a bus or a train", "a park or a garden",
