@@ -7,7 +7,7 @@
 //
 // The Blind Haiku prompts in ./haiku.ts are unchanged and stay in the code, unused by the site.
 
-export const WORD_POEM_VERSION = "word-v1";
+export const WORD_POEM_VERSION = "word-v2";
 
 // Carried over from the turn draft's crisis rule, for a single word or phrase.
 export const LISTENER_PROMPT = `Read the reader's word or phrase.

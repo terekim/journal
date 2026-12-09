@@ -87,10 +87,11 @@ function render() {
     const cards = entries.filter((x) => (x.key === p.key || x.of === p.key) && (kept ? x.decision === "saved" : x.decision !== "discarded"))
       .sort((a, b) => (a.of ? 1 : 0) - (b.of ? 1 : 0) || Number(a.key.slice(1)) - Number(b.key.slice(1)));
     if (kept && !cards.length) return "";
-    const n = cards.length + cards.filter((c) => c.status === "ready").length + (kept ? 0 : 1);
+    // Claude's read is hidden from the feed for now; it still comes with Copy all.
+    const n = cards.length + (kept ? 0 : 1);
     const more = kept ? "" : `<div class="slide" data-k="${esc(p.key)}"><button class="more" data-act="another">+ Another one</button></div>`;
     return `<section class="post"><div class="ph"><p class="w">${esc(p.text)}</p><span class="when">${esc(fmt(p.created_at))}, ${esc(time(p.created_at))}</span></div>
-      <div class="rail" data-post="${esc(p.key)}" data-n="${n}">${cards.map((c) => slide(c) + take(c)).join("")}${more}</div>
+      <div class="rail" data-post="${esc(p.key)}" data-n="${n}">${cards.map(slide).join("")}${more}</div>
       <p class="count2">1 / ${n}</p></section>`;
   }).join("");
   $("feed").innerHTML = html || (kept ? '<p class="empty">Nothing kept yet. Tap Save on a card you love.</p>' : "");

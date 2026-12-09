@@ -39,10 +39,13 @@ export async function writeWordPoem(input: { word: string; recent?: string[]; ap
     const tone = /tone:\s*playful/i.test(heard) ? "playful" : "gentle";
 
     // Step 2: the poet never sees the word.
-    const place = PLACES[Math.floor(Math.random() * PLACES.length)];
+    // Three random places, and the poet picks the one that fits: fresh, but no forced fits.
+    const pool = [...PLACES];
+    const places = Array.from({ length: 3 }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    const place = places.join("; ");
     const recent = (input.recent ?? []).slice(0, 30);
     const content =
-      `underneath: ${underneath}\ntone: ${tone}\nwhere it happens: ${place}\n\nRecent poems:\n` +
+      `underneath: ${underneath}\ntone: ${tone}\nwhere it happens, whichever of these fits best: ${place}\n\nRecent poems:\n` +
       (recent.length ? recent.map((p) => "- " + p.replace(/\s*\n\s*/g, " / ")).join("\n") : "(none yet)");
     const lines = (await ask(client, POET_MODEL, POET_PROMPT, content))
       .split("\n")
