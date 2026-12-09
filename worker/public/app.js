@@ -61,8 +61,10 @@ function render() {
       <p class="note">${esc(e.haiku)}</p>
       <div class="row"><button class="keep" data-act="seen">Thank you</button></div></div>` : `
     <div class="card${flipped.has(e.key) ? " flipped" : ""}" data-k="${esc(e.key)}"><span class="seal" aria-hidden="true">詩</span><p class="from">For your page of ${esc(fmt(e.created_at))}</p>
-      <div class="front"><p class="poem">${esc(e.haiku)}</p>${settings.drawings ? '<button class="turn" data-act="flip">Turn over to see the drawing</button>' : ""}</div>
-      <div class="back">${back(e)}<button class="turn" data-act="flip">Turn back to the haiku</button></div>
+      ${settings.drawings ? `
+      <div class="front">${back(e)}<button class="turn" data-act="flip">Turn over to read the haiku</button></div>
+      <div class="back"><p class="poem">${esc(e.haiku)}</p><button class="turn" data-act="flip">Turn back to the drawing</button></div>` : `
+      <div class="front"><p class="poem">${esc(e.haiku)}</p></div>`}
       <div class="row"><button data-act="discarded">Discard</button><button class="keep" data-act="saved">Save</button></div>
       <p style="text-align:center;margin:10px 0 -8px"><button class="turn" style="margin:0" data-act="another">Another one</button></p></div>`).join("");
 
