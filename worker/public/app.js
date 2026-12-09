@@ -6,7 +6,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 16"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 17"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 const draftKey = "hj-draft";
 const LIMIT = 100;
