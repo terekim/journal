@@ -42,6 +42,7 @@ button:disabled{opacity:.4;cursor:default}
 @keyframes p{50%{opacity:.25}}
 @media(prefers-reduced-motion:reduce){.dot{animation:none}}
 .msg{background:var(--tile);border-radius:14px;padding:14px 16px;color:var(--mute)}
+.right{display:flex;flex-direction:column;align-items:flex-end;gap:3px}.cfg{font-size:11px;color:var(--faint);background:var(--tile);border-radius:6px;padding:2px 7px;font-variant-numeric:tabular-nums}.cfg:empty{display:none}
 footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid var(--line);padding-top:16px}
 #lock{max-width:420px;margin:12vh auto 0}
 
@@ -89,7 +90,7 @@ footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid va
 </head>
 <body>
 <div class="wrap">
-  <header><h1>Haiku Journal</h1><span class="today" id="today"></span></header>
+  <header><h1>Haiku Journal</h1><span class="right"><span class="today" id="today"></span><span class="cfg" id="cfg"></span></span></header>
   <section id="lock" hidden>
     <h2>Unlock</h2>
     <p class="hint">This journal is private. Enter your passphrase.</p>
@@ -113,6 +114,6 @@ footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid va
   </div>
   <div id="status" class="msg">Opening your journal…</div>
 </div>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

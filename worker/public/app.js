@@ -6,7 +6,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "";
-const PAGE = "page 13"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 14"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 const draftKey = "hj-draft";
 const LIMIT = 100;
@@ -116,6 +116,7 @@ function render() {
   $("styles").hidden = !settings.drawings || !posts.length;
   $("artOff").setAttribute("aria-pressed", !settings.drawings);
   $("ver").textContent = `Live poet: ${live || "unknown"}. ${PAGE}.`;
+  $("cfg").textContent = `${PAGE} · ${live || "poet ?"}`;
 }
 
 document.body.addEventListener("keydown", (ev) => {
