@@ -141,7 +141,8 @@ export class Journal extends DurableObject {
     const m = req.method;
     let hit;
     if (p === "/api/state" && m === "GET") {
-      return json({ entries: this.list(), live: WORD_POEM_VERSION, settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "ink")) } });
+      return json({ entries: this.list(), live: WORD_POEM_VERSION,
+        models: Object.fromEntries(Object.keys(STYLES).map((k) => [k, (REFS[k] ? REF_MODEL : IMAGE_MODEL).split("/").pop()])), settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "ink")) } });
     }
     if (p === "/api/entries" && m === "POST") {
       const { text } = await req.json().catch(() => ({}));

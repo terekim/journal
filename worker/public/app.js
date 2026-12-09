@@ -5,8 +5,8 @@ const fmt = (ts) => new Date(ts).toLocaleDateString(undefined, { weekday: "short
 const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 $("today").textContent = fmt(Date.now());
 
-let entries = [], settings = { drawings: true }, poll = null, live = "";
-const PAGE = "page 14"; // bump on every change to this page, so we can tell which page the phone has
+let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
+const PAGE = "page 15"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 const draftKey = "hj-draft";
 const LIMIT = 100;
@@ -36,7 +36,7 @@ $("logout").addEventListener("click", async () => { await fetch("/api/logout", {
 async function load() {
   try {
     const s = await api("/api/state");
-    entries = s.entries; settings = s.settings; live = s.live || "";
+    entries = s.entries; settings = s.settings; live = s.live || ""; models = s.models || {};
     $("status").hidden = true; $("lock").hidden = true; $("app").hidden = false;
     render();
     const busy = entries.some((e) => e.status === "pending" || e.take_status === "pending" || Object.values(e.images || {}).includes("pending"));
@@ -116,7 +116,7 @@ function render() {
   $("styles").hidden = !settings.drawings || !posts.length;
   $("artOff").setAttribute("aria-pressed", !settings.drawings);
   $("ver").textContent = `Live poet: ${live || "unknown"}. ${PAGE}.`;
-  $("cfg").textContent = `${PAGE} · ${live || "poet ?"}`;
+  $("cfg").textContent = [PAGE, live || "poet ?", settings.drawings ? models[settings.style || "ink"] : "text only"].filter(Boolean).join(" · ");
 }
 
 document.body.addEventListener("keydown", (ev) => {
