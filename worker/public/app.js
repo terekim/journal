@@ -6,7 +6,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 19"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 20"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -49,9 +49,47 @@ async function load() {
 }
 
 const STYLE_NAMES = { ink: "Ink", penwash: "Pen", brush: "Brush", watercolor: "Watercolor", line: "Line" };
+// The model's "white" is often a little cream, which shows as a box on a white card.
+// Read the drawing's background from its border and rescale the colors so that background is pure white.
+const whitened = new Map();
+function whiten(img) {
+  const src = img.dataset.src;
+  if (!src || whitened.has(src) || img.src.startsWith("data:")) return;
+  try {
+    const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(img, 0, 0);
+    const d = x.getImageData(0, 0, w, h), p = d.data, ch = [[], [], []];
+    const m = Math.round(Math.min(w, h) * 0.08), n = 60; // a ring just inside the trimmed edge
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      for (const [px, py] of [[m + t * (w - 2 * m), m], [m + t * (w - 2 * m), h - m - 1], [m, m + t * (h - 2 * m)], [w - m - 1, m + t * (h - 2 * m)]]) {
+        const o = (Math.round(py) * w + Math.round(px)) * 4;
+        for (let k = 0; k < 3; k++) ch[k].push(p[o + k]);
+      }
+    }
+    const ref = ch.map((v) => v.sort((a, b) => a - b)[Math.floor(v.length * 0.6)]);
+    if (Math.min(...ref) < 170) { whitened.set(src, src); return; } // not a light background; leave it
+    const f = ref.map((v) => 255 / v);
+    for (let o = 0; o < p.length; o += 4) {
+      for (let k = 0; k < 3; k++) p[o + k] = Math.min(255, p[o + k] * f[k]);
+      if (p[o] > 240 && p[o + 1] > 240 && p[o + 2] > 240) p[o] = p[o + 1] = p[o + 2] = 255; // clear the paper grain
+    }
+    x.putImageData(d, 0, 0);
+    const out = c.toDataURL("image/jpeg", 0.92);
+    whitened.set(src, out);
+    img.src = out;
+  } catch (x) { whitened.set(src, src); }
+}
+document.addEventListener("load", (ev) => { if (ev.target.matches?.(".fc img[data-src]")) whiten(ev.target); }, true);
+
 const art = (e) => {
   const st = settings.style || "ink", s = e.images?.[st];
-  if (s === "done") return `<img src="/api/image/${esc(e.key)}/${esc(st)}?v=${esc(e.image_v?.[st] || 0)}" alt="A drawing of the poem">`;
+  if (s === "done") {
+    const src = `/api/image/${esc(e.key)}/${esc(st)}?v=${esc(e.image_v?.[st] || 0)}`;
+    return `<img src="${whitened.get(src) || src}" data-src="${src}" alt="A drawing of the poem">`;
+  }
   if (s === "pending") return `<p class="wait"><span><span class="dot"></span>Drawing…</span></p>`;
   if (s === "failed") return `<p class="wait"><span>The drawing did not come out.${e.image_err?.[st] ? `<br><small class="err">${esc(e.image_err[st])}</small>` : ""}<br><button class="turn" data-act="draw">Try again</button></span></p>`;
   return `<p class="wait"><span>No ${esc(STYLE_NAMES[st].toLowerCase())} drawing yet.<br><button class="turn" data-act="draw">Draw it in this style</button></span></p>`;
