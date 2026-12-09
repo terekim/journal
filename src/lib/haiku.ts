@@ -25,6 +25,7 @@ import {
 import {
   ANALYST_TURN_ADDITION,
   CRISIS_NOTE,
+  FORMS,
   HAIKU_TURN_PROMPT_VERSION,
   MODES,
   POET_TURN_ADDITION,
@@ -74,11 +75,12 @@ const BriefAnchor = Brief.extend({ anchor: z.enum(ANCHORS) });
 // Experiment only (variant "message"): the same brief plus the message for the poet.
 const BriefMessage = Brief.extend({ message: z.string() });
 // Experiment only (variant "turn"): crisis flag, mode, and seen/turn for the poet.
-const BriefTurn = Brief.extend({ crisis: z.boolean(), mode: z.enum(MODES), seen: z.string(), turn: z.string() });
+const BriefTurn = Brief.extend({ crisis: z.boolean(), form: z.enum(FORMS), mode: z.enum(MODES), seen: z.string(), turn: z.string() });
 export type Brief = z.infer<typeof Brief> & {
   anchor?: (typeof ANCHORS)[number];
   message?: string;
   crisis?: boolean;
+  form?: (typeof FORMS)[number];
   mode?: (typeof MODES)[number];
   seen?: string;
   turn?: string;
@@ -141,7 +143,7 @@ async function compose(brief: Brief, retry: boolean, variant?: Variant): Promise
     variant === "message"
       ? { message: brief.message, sensory_palette: brief.sensory_palette, banned_abstract_words: brief.banned_abstract_words }
       : variant === "turn"
-        ? { mode: brief.mode, seen: brief.seen, turn: brief.turn, sensory_palette: brief.sensory_palette, banned_abstract_words: BASE_BANNED }
+        ? { form: brief.form, mode: brief.mode, seen: brief.seen, turn: brief.turn, sensory_palette: brief.sensory_palette, banned_abstract_words: BASE_BANNED }
         : brief;
   const content = JSON.stringify(forPoet, null, 2) + (retry ? `\n\n${HAIKU_RETRY_HINT}` : "");
   const response = await getClient().beta.messages.create({
