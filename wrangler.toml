@@ -1,0 +1,31 @@
+# The private Haiku Journal: a Cloudflare Worker (worker/index.js) with one Durable Object
+# that keeps the entries (SQLite), Workers AI for the card drawings, and the page in worker/public.
+# Deployed by Cloudflare Workers Builds on every push to the default branch: `npx wrangler deploy`.
+name = "haiku-journal"
+main = "worker/index.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+# The full CMU dictionary is too big for a Worker; this shim gives the same syllable counts.
+[alias]
+"cmu-pronouncing-dictionary" = "./worker/cmu-shim.js"
+
+[assets]
+directory = "./worker/public"
+binding = "ASSETS"
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "JOURNAL"
+class_name = "Journal"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Journal"]
+
+# Secrets, set in the Cloudflare dashboard (never in this file):
+#   JOURNAL_ANTHROPIC_KEY  the Claude API key
+#   JOURNAL_PASSWORD       the passphrase that unlocks the journal
