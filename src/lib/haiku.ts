@@ -135,15 +135,15 @@ async function analyze(entry: string, profile: SilentProfile, variant?: Variant,
   return setting ? { ...response.parsed_output, setting } : response.parsed_output;
 }
 
-async function compose(brief: Brief, retry: boolean, variant?: Variant): Promise<string> {
+async function compose(brief: Brief, retry: boolean, variant?: Variant, word?: string): Promise<string> {
   // Variant "message": the poet sees only the message, palette and banned words.
-  // Variant "turn": mode, seen, turn, palette, and only the base banned words
+  // Variant "turn": the word itself, form, mode, seen, turn, palette, and only the base banned words
   // (the analyst's own list can name the tension; the compiler still enforces it).
   const forPoet =
     variant === "message"
       ? { message: brief.message, sensory_palette: brief.sensory_palette, banned_abstract_words: brief.banned_abstract_words }
       : variant === "turn"
-        ? { form: brief.form, mode: brief.mode, seen: brief.seen, turn: brief.turn, sensory_palette: brief.sensory_palette, banned_abstract_words: BASE_BANNED }
+        ? { word, form: brief.form, mode: brief.mode, seen: brief.seen, turn: brief.turn, sensory_palette: brief.sensory_palette, banned_abstract_words: BASE_BANNED }
         : brief;
   const content = JSON.stringify(forPoet, null, 2) + (retry ? `\n\n${HAIKU_RETRY_HINT}` : "");
   const response = await getClient().beta.messages.create({
@@ -267,8 +267,11 @@ export async function writeHaiku(input: {
     const extra = variant === "anchor" ? { words: HOPE_CLICHES, phrases: HOPE_CLICHE_PHRASES } : undefined;
 
     // Stage 3: over generate, then compile. One retry with syllable hints.
-    let { pass } = compile(parseCandidates(await compose(brief, false, variant)), brief, extra);
-    if (pass.length === 0) ({ pass } = compile(parseCandidates(await compose(brief, true, variant)), brief, extra));
+    // Variant "turn": the poet sees the word, so the entry's own nouns are no longer banned.
+    const gate = variant === "turn" ? { ...brief, hard_exclusions: [] } : brief;
+    const word = variant === "turn" ? entry : undefined;
+    let { pass } = compile(parseCandidates(await compose(brief, false, variant, word)), gate, extra);
+    if (pass.length === 0) ({ pass } = compile(parseCandidates(await compose(brief, true, variant, word)), gate, extra));
     if (pass.length === 0) {
       return { ok: false, error: "No haiku passed the 5-7-5 compiler, even after a retry.", status: 502 };
     }

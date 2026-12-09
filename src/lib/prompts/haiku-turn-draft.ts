@@ -14,7 +14,9 @@
 // draft4 (Terence, 2026-12-09): the entry is now a word or a phrase, and each card is
 // a haiku (home: the world, the moment, quiet) or, when the word calls for it, a
 // senryu (people and everyday habits, with a gentle wink). The word decides.
-export const HAIKU_TURN_PROMPT_VERSION = "blind-v1+turn-draft4";
+// draft5 (Terence, 2026-12-09): the poet now sees the word. The input is "nothing too
+// personal", so the blindness that protected long entries is no longer needed.
+export const HAIKU_TURN_PROMPT_VERSION = "blind-v1+turn-draft5";
 
 export const FORMS = ["haiku", "senryu"] as const;
 
@@ -48,11 +50,11 @@ export const ANALYST_TURN_ADDITION = `
    Not every hard day needs comfort; lightness or wonder can answer one too.
  * Write seen: how the day felt, in a few plain general words, with nothing from the entry itself (for example: "a heavy, slow day", "a day that went right").
  * Write turn: another way to see it, or what to keep from it, in a few plain words, the way someone who loves this person would say it (for example: "rest is part of the work", "it will not always feel like this", "this was a good one, keep it"). It does not mirror the entry's mood.
- * Choose sensory_palette materials from today_setting: things anyone could see or hear there that can carry the turn. Not the person's own specifics. For a senryu, include ordinary things anyone might do there.
- * The poet will see only form, mode, seen, turn and sensory_palette. The core_tension and hard_exclusions stay private.`;
+ * Choose sensory_palette materials. haiku: from today_setting, things anyone could see or hear there that can carry the turn. senryu: from the everyday situation in the word itself, ignoring today_setting.
+ * The poet will see the word itself, plus form, mode, seen, turn and sensory_palette. The core_tension and hard_exclusions stay private.`;
 
 // Appended to HAIKU_POET_PROMPT.
 export const POET_TURN_ADDITION = `
  * mode says what kind of haiku this is. comfort and lightness: lines 1 and 2 quietly carry seen, and after the cut line 3 turns toward turn. beauty: the whole poem is one scene, with no turn. wonder: an image that leaves the reader curious.
- * Carry seen and turn only through images; never state them.
- * form says haiku or senryu. haiku: the world and the moment, quiet. senryu: people and their everyday habits, seen with a gentle wink; the people are anyone, never the reader. Both keep the 5-7-5, the concrete images and the cut.`;
+ * word is what the reader wrote today: a word or a short phrase.
+ * form says haiku or senryu. haiku: answer the word through the world and the present moment, quiet; it need not name the word, and it carries seen and turn only through images, never stating them. senryu: find the small human moment inside the word that anyone would recognize; a person may speak ("I", "my", "we"); line 3 lands a gentle, warm wink, never mean. Both keep the 5-7-5 and the cut.`;
