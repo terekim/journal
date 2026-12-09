@@ -56,10 +56,10 @@ export default {
 const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 // One drawing per card per style, so the same poem can be seen in each. "ink" is the original look.
 const STYLES = {
-  ink: "minimal sumi-e ink brush drawing, black ink on off-white paper, simple confident brush strokes, lots of empty white space, quiet, no text, no color, no signature",
-  pen: "loose scratchy pen and ink illustration with splashy transparent watercolor washes, spidery energetic lines, gangly expressive figures with big gestures, whimsical vintage British children's book illustration, warm cream paper, lots of white space, no text, no letters, no signature",
-  brush: "bold black brush ink drawing, thick expressive dry brush strokes, few simple shapes, flat black ink on warm off-white paper, modern hand drawn editorial illustration, lots of empty space, no color, no text, no letters, no signature",
-  watercolor: "loose minimal hand painted watercolor, simple flat shapes, a few pale washes of muted blue and one small warm accent, wet bleeding edges, not realistic, not glossy, not digital, one small focal point, most of the cream paper left empty, calm and airy, no outlines, no text, no letters, no signature",
+  ink: "minimal sumi-e ink brush drawing, black ink on plain white paper, no background color, simple confident brush strokes, lots of empty white space, quiet, no text, no color, no signature",
+  pen: "loose scratchy pen and ink illustration with splashy transparent watercolor washes, spidery energetic lines, gangly expressive figures with big gestures, whimsical vintage British children's book illustration, plain white paper, no background color, lots of white space, no text, no letters, no signature",
+  brush: "bold black brush ink drawing, thick expressive dry brush strokes, few simple shapes, flat black ink on plain white paper, no background color, modern hand drawn editorial illustration, lots of empty space, no color, no text, no letters, no signature",
+  watercolor: "loose minimal hand painted watercolor, simple flat shapes, a few pale washes of muted blue and one small warm accent, wet bleeding edges, not realistic, not glossy, not digital, one small focal point, most of the plain white paper left empty, no background color, calm and airy, no outlines, no text, no letters, no signature",
 };
 const styleOf = (s) => (s in STYLES ? s : "ink");
 const SCENE_PROMPT = (h) => `Here is a short poem:
