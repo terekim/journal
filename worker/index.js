@@ -1,6 +1,6 @@
 // Haiku Journal on Cloudflare: one passphrase lock, one Durable Object that keeps the
 // entries in SQLite and writes cards in the background (alarm), and Workers AI for the
-// drawing on the card back. The poem comes from src/lib/word-poem.ts (listener, then a blind poet).
+// drawing on the card back. The poem comes from src/lib/word-poem.ts (crisis check, then the poet).
 import { DurableObject } from "cloudflare:workers";
 import Anthropic from "@anthropic-ai/sdk";
 import { WORD_POEM_LABEL, writeWordPoem } from "../src/lib/word-poem.ts";
@@ -226,7 +226,12 @@ export class Journal extends DurableObject {
         .exec("SELECT haiku FROM entries WHERE status = 'ready' AND haiku IS NOT NULL ORDER BY made_at DESC LIMIT 30")
         .toArray()
         .map((x) => x.haiku);
-      r = await writeWordPoem({ word: e.text, recent, apiKey: this.env.JOURNAL_ANTHROPIC_KEY });
+      const root = e.of || e.key;
+      const siblings = this.sql
+        .exec("SELECT haiku FROM entries WHERE (key = ? OR of = ?) AND key != ? AND status = 'ready' AND haiku IS NOT NULL", root, root, e.key)
+        .toArray()
+        .map((x) => x.haiku);
+      r = await writeWordPoem({ word: e.text, recent: recent.filter((h) => !siblings.includes(h)), siblings, apiKey: this.env.JOURNAL_ANTHROPIC_KEY });
     } catch (x) {
       r = { ok: false, error: String(x?.message ?? x) };
     }

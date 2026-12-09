@@ -1,13 +1,14 @@
-// Word poem engine, chosen by Terence on 2026-12-09 after blind rankings on his phone.
-// DRAFT prompts written by Claude from those tests; Terence's to edit.
-//
-//   Step 1 (listener, cheap): the word -> what sits underneath it, and gentle or playful.
-//   Step 2 (poet): never sees the word. Gets the underneath, the tone, one place picked
-//   by code, and the recent poems, so images do not repeat.
+// Word poem engine.
+//   word-v3 (live since 2026-12-09, after a blind test where Terence kept all 20 poems and could
+//   not tell the engine's from Claude's hand-written ones):
+//   Step 1 (listener, cheap): only its crisis line is used now.
+//   Step 2 (poet): sees the word, with the 16 hand-written poems Terence kept as examples,
+//   plus his recent poems and the other cards for the same word, so nothing repeats.
+//   POET_PROMPT and PLACES below are the word-v1/v2 poet, kept for the record, unused.
 //
 // The Blind Haiku prompts in ./haiku.ts are unchanged and stay in the code, unused by the site.
 
-export const WORD_POEM_VERSION = "word-v2";
+export const WORD_POEM_VERSION = "word-v3";
 
 // Carried over from the turn draft's crisis rule, for a single word or phrase.
 export const LISTENER_PROMPT = `Read the reader's word or phrase.
@@ -60,3 +61,37 @@ export const PLACES = [
   "a language class", "a citizenship ceremony", "a graduation", "a job interview lobby", "a first day at work",
   "a last day at work", "an office goodbye party", "a retirement party", "a reunion", "a hospital discharge desk",
 ] as const;
+
+// The 16 poems Terence kept from Claude's hand-written set on 2026-12-09: the quality bar.
+export const KEEPS = [
+  "One more episode, / I promise the glowing screen, / as if it asked me",
+  "Bedtime: eleven. / I set it every morning / like a New Year's vow",
+  "The dog asleep first, / then the radiator, then / at last the whole house",
+  "At 2 a.m. I / solve every problem I have / except this one: sleep",
+  "My running shoes wait / by the door, laces open, / like they believe me",
+  "Before the town wakes / the baker's light already / on, and on, and on",
+  "Parked it on first try, / and not one witness. I tell / the parking meter.",
+  "My mother's voice goes / up half a note when she says / my name to her friends",
+  "Reply all, again. / Somewhere a lighthouse keeper / ignores everyone.",
+  "Past the parking lot / the creek does nothing all day. / Nobody fires it.",
+  "Tire spinning in mud / until my neighbor walks out / still in his slippers",
+  "Stuck on the same line / I've rewritten it so long / it's starting to rhyme",
+  "Two crows on the wire / and one more on the next pole / pretending it's fine",
+  "Years since we last spoke, / and still you answer the phone / mid-joke, like always",
+  "Phone in the other / room. For an hour I'm someone / nobody can reach.",
+  "Bought the planner, pens, / color-coded stickers. Now / day one starts Monday.",
+];
+
+// word-v3 poet, approved by Terence on 2026-12-09.
+export const POET_PROMPT_V3 = `Write one short poem in reply to the word or phrase someone wrote about their day.
+ * Answer the moment behind their words, not the words themselves. Never repeat their word. Find one small, specific, true situation a person feeling this would recognize: something they actually do, notice, or tell themselves.
+ * It can be a haiku (the world around them) or a senryu (people and their habits). Senryu are welcome.
+ * Wry and tender. A smile is welcome, even on a heavy day, but never at their expense. Never a moral or a lesson.
+ * Plain everyday words, understood on the first read. Three lines, close to 5-7-5.
+ * Draft several, then keep the one with the clearest small truth and the best last line.
+ * Below are poems this person loved. Match their quality and spirit, but never reuse their images, words or situations.
+
+Poems they loved:
+${KEEPS.map((k) => "- " + k).join("\n")}
+
+Reply with only the three lines.`;

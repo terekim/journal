@@ -1,7 +1,7 @@
-// Word poem engine: a cheap listener, then a poet that never sees the word.
+// Word poem engine: a cheap listener checks for crisis, then the poet answers the word itself.
 // See ./prompts/word-poem.ts for the prompts and why.
 import Anthropic from "@anthropic-ai/sdk";
-import { LISTENER_PROMPT, PLACES, POET_PROMPT, WORD_POEM_VERSION } from "./prompts/word-poem";
+import { LISTENER_PROMPT, POET_PROMPT_V3, WORD_POEM_VERSION } from "./prompts/word-poem";
 import { CRISIS_NOTE } from "./prompts/haiku-turn-draft";
 
 export const LISTENER_MODEL = "claude-haiku-5-5";
@@ -12,11 +12,11 @@ export type WordPoemResult =
   | { ok: true; poem: string; crisis: boolean; brief: { underneath?: string; tone?: string; place?: string } }
   | { ok: false; error: string };
 
-async function ask(client: Anthropic, model: string, system: string, content: string): Promise<string> {
+async function ask(client: Anthropic, model: string, system: string, content: string, effort: "low" | "medium" = "low"): Promise<string> {
   const response = await client.beta.messages.create({
     model,
     max_tokens: 8000,
-    output_config: { effort: "low" },
+    output_config: { effort },
     // Haiku has no server-side refusal fallback; Opus does.
     ...(model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
     system,
@@ -26,7 +26,7 @@ async function ask(client: Anthropic, model: string, system: string, content: st
   return response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
 }
 
-export async function writeWordPoem(input: { word: string; recent?: string[]; apiKey?: string }): Promise<WordPoemResult> {
+export async function writeWordPoem(input: { word: string; recent?: string[]; siblings?: string[]; apiKey?: string }): Promise<WordPoemResult> {
   const word = input.word.trim();
   if (!word) return { ok: false, error: "The entry is empty." };
   const client = new Anthropic({ apiKey: input.apiKey ?? process.env.JOURNAL_ANTHROPIC_KEY ?? process.env.ANTHROPIC_API_KEY });
@@ -38,21 +38,20 @@ export async function writeWordPoem(input: { word: string; recent?: string[]; ap
     if (!underneath) return { ok: false, error: "The listener did not answer in the expected shape." };
     const tone = /tone:\s*playful/i.test(heard) ? "playful" : "gentle";
 
-    // Step 2: the poet never sees the word.
-    // Three random places, and the poet picks the one that fits: fresh, but no forced fits.
-    const pool = [...PLACES];
-    const places = Array.from({ length: 3 }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-    const place = places.join("; ");
+    // Step 2: the poet answers the word. It also sees recent poems and the other cards for this word,
+    // as plain context after the word, so images and angles do not repeat.
+    const list = (ps: string[]) => ps.map((p) => "- " + p.replace(/\s*\n\s*/g, " / ")).join("\n");
     const recent = (input.recent ?? []).slice(0, 30);
-    const content =
-      `underneath: ${underneath}\ntone: ${tone}\nwhere it happens, whichever of these fits best: ${place}\n\nRecent poems:\n` +
-      (recent.length ? recent.map((p) => "- " + p.replace(/\s*\n\s*/g, " / ")).join("\n") : "(none yet)");
-    const lines = (await ask(client, POET_MODEL, POET_PROMPT, content))
+    const siblings = input.siblings ?? [];
+    let content = word;
+    if (siblings.length) content += `\n\n(Already written for these same words. Find a different moment:\n${list(siblings)})`;
+    if (recent.length) content += `\n\n(Their recent poems. Use fresh images:\n${list(recent)})`;
+    const lines = (await ask(client, POET_MODEL, POET_PROMPT_V3, content, "medium"))
       .split("\n")
       .map((l) => l.trim())
       .filter(Boolean);
     if (lines.length < 3) return { ok: false, error: "The poet did not write three lines." };
-    return { ok: true, poem: lines.slice(-3).join("\n"), crisis: false, brief: { underneath, tone, place } };
+    return { ok: true, poem: lines.slice(-3).join("\n"), crisis: false, brief: { underneath, tone } };
   } catch (error) {
     if (error instanceof Error && error.message === "refusal") return { ok: false, error: "No poem could be written for this word." };
     if (error instanceof Anthropic.AuthenticationError) return { ok: false, error: "No working Anthropic API key." };
