@@ -69,6 +69,35 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line);padding
 #lock input{width:100%;font:17px/1.4 "IBM Plex Sans",system-ui,sans-serif;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 12px}
 .card img{max-width:100%;height:auto;width:100%;border-radius:10px;display:block;margin:-6px 0 18px}
 .k img{width:100%;border-radius:12px;display:block;margin-top:10px}
+
+/* Feed: posts newest first; each post is a row of cards you swipe sideways. */
+.post{margin:0 0 34px}
+.post .ph{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 10px}
+.post .w{font:700 24px/1.2 "Shippori Mincho",serif;margin:0;overflow-wrap:anywhere}
+.post .when{color:var(--mute);font-size:13px;flex:none}
+.rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -18px;padding:4px 18px 8px;scrollbar-width:none;overscroll-behavior-x:contain}
+.rail::-webkit-scrollbar{display:none}
+.slide{flex:0 0 84%;scroll-snap-align:center}
+.rail .slide:only-child{flex-basis:100%}
+.fc{display:block;width:100%;aspect-ratio:1/1;perspective:1000px;padding:0;border:0;background:none;border-radius:16px;min-height:0;cursor:pointer}
+.fc .in{position:relative;width:100%;height:100%;transition:transform .5s;transform-style:preserve-3d}
+.fc[aria-pressed=true] .in{transform:rotateY(180deg)}
+@media(prefers-reduced-motion:reduce){.fc .in{transition:none}}
+.fc .f,.fc .b{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:16px;overflow:hidden;background:var(--paper);color:var(--pink);box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.fc .b{transform:rotateY(180deg)}
+.fc img{width:100%;height:100%;object-fit:cover;display:block}
+.fc .txt{height:100%;display:flex;align-items:center;padding:22px;text-align:left}
+.fc .txt .poem{margin:0;font-size:clamp(16px,4.6vw,21px);line-height:1.7}
+.fc .txt .note{margin:0;font-size:15px;line-height:1.55}
+.fc .wait{height:100%;display:grid;place-items:center;color:#5d6675;font-size:15px;text-align:center;padding:20px}
+.sub{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;min-height:44px}
+.sub .hint{margin:0;font-size:13px}
+.sub .acts{display:flex;gap:8px}
+.sub .acts button{min-height:40px;padding:0 16px;font-size:14px}
+.sub .acts .keep{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.badge{font-size:13px;color:var(--mute)}
+.more{display:grid;place-items:center;aspect-ratio:1/1;border:1px dashed var(--line);border-radius:16px;width:100%;color:var(--mute);font-size:16px}
+.count2{color:var(--mute);font-size:13px;text-align:center;margin:2px 0 0}
 </style>
 
 </head>
@@ -82,7 +111,6 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line);padding
     <p class="hint" id="lockMsg" style="margin-top:12px"></p>
   </section>
   <div id="app" hidden>
-    <div id="morning"></div>
     <section>
       <h2 id="writeH">Today</h2>
       <p class="hint">A word or a phrase. A haiku answers it in about a minute.</p>
@@ -90,11 +118,9 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line);padding
       <p class="hint count" id="count" aria-live="polite">0 / 100</p>
       <button class="primary" id="sendBtn">Send</button>
     </section>
-    <div id="sealed"></div>
-    <section id="keptS" hidden><h2>Kept</h2><div class="kept" id="kept"></div></section>
+    <div id="feed"></div>
     <section><h2>Drawings</h2><p class="hint">Show a drawing of the haiku first, with the poem on the back, or keep it text only.</p><div class="seg"><button id="artOn" aria-pressed="true">Drawing</button><button id="artOff" aria-pressed="false">Text only</button></div></section>
-    <section id="pagesS" hidden><h2>Your pages</h2><div class="kept" id="pages"></div></section>
-    <footer><p>Private to you: your pages live in your own Cloudflare account, behind your passphrase. Claude writes each card; Cloudflare draws the picture. <span id="ver"></span> <button class="link" id="logout">Lock</button></p></footer>
+    <footer><p>Private to you: your words live in your own Cloudflare account, behind your passphrase. Claude writes each poem; Cloudflare draws the picture. <span id="ver"></span> <button class="link" id="logout">Lock</button></p></footer>
   </div>
   <div id="status" class="msg">Opening your journal…</div>
 </div>
