@@ -3,7 +3,7 @@
 // drawing on the card back. The haiku itself comes from src/lib/haiku.ts, variant "turn".
 import { DurableObject } from "cloudflare:workers";
 import Anthropic from "@anthropic-ai/sdk";
-import { writeHaiku } from "../src/lib/haiku.ts";
+import { MODEL, writeHaiku } from "../src/lib/haiku.ts";
 
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -186,7 +186,7 @@ export class Journal extends DurableObject {
     this.sql.exec(
       `UPDATE entries SET status = ?, haiku = ?, brief = ?, version = ?, survivors = ?, made_at = ?, error = NULL, image_status = ?
        WHERE key = ?`,
-      crisis ? "crisis" : "ready", r.letter, JSON.stringify(brief), r.promptVersion, r.survivors ?? 0, Date.now(),
+      crisis ? "crisis" : "ready", r.letter, JSON.stringify(brief), `${r.promptVersion}, ${MODEL}`, r.survivors ?? 0, Date.now(),
       draw ? "pending" : null, e.key,
     );
   }

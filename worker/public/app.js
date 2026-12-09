@@ -86,7 +86,7 @@ function render() {
   $("artOn").setAttribute("aria-pressed", settings.drawings);
   $("artOff").setAttribute("aria-pressed", !settings.drawings);
   const v = entries.find((e) => e.version);
-  $("ver").textContent = v ? `Prompts ${v.version}.` : "";
+  $("ver").textContent = v ? `Prompts and model: ${v.version}.` : "";
 }
 
 const toggle = (id) => (opened.has(id) ? opened.delete(id) : opened.add(id));

@@ -31,8 +31,14 @@ import {
   SETTINGS,
 } from "./prompts/haiku-turn-draft";
 
-const ANALYST_MODEL = "claude-opus-5-5";
-const POET_MODEL = "claude-opus-5-5";
+// One model for the analyst and the poet. Start cheapest, move up only if the cards get worse:
+// "claude-haiku-5-5" -> "claude-sonnet-5-5" -> "claude-opus-5-5".
+export const MODEL = "claude-haiku-5-5";
+const ANALYST_MODEL = MODEL;
+const POET_MODEL = MODEL;
+// Haiku has no server-side refusal fallback; Sonnet and Opus do.
+const fallback = (model: string) =>
+  model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
 const CRITIC_MODEL = "claude-haiku-5-5"; // blueprint: "a fast critic model"
 
 let client: Anthropic | null = null;
@@ -117,8 +123,7 @@ async function analyze(entry: string, profile: SilentProfile, variant?: Variant,
   const response = await getClient().beta.messages.parse({
     model: ANALYST_MODEL,
     max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
+    ...fallback(ANALYST_MODEL),
     system: variant ? HAIKU_ANALYST_PROMPT + ANALYST_ADDITION[variant] : HAIKU_ANALYST_PROMPT,
     output_config: { format: betaZodOutputFormat(variant ? BRIEF_SCHEMA[variant] : Brief) },
     messages: [{ role: "user", content: JSON.stringify(input, null, 2) }],
@@ -142,8 +147,7 @@ async function compose(brief: Brief, retry: boolean, variant?: Variant): Promise
   const response = await getClient().beta.messages.create({
     model: POET_MODEL,
     max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
+    ...fallback(POET_MODEL),
     system: variant ? HAIKU_POET_PROMPT + POET_ADDITION[variant] : HAIKU_POET_PROMPT,
     messages: [{ role: "user", content }],
   });
