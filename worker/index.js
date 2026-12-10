@@ -110,6 +110,24 @@ async function readPoem(env, haiku) {
   return { reading: reading.slice(0, 300), rating: Math.max(1, Math.min(10, Number(m[1]))), why: m[2].trim().slice(0, 160) };
 }
 
+// ---- Handwriting. The phone writes each poem with PenGPT (worker/public/pen); Claude reads the ink back so a slip,
+// like "Im" for "I'm", gets that line rewritten. DRAFT read prompt by Claude, not Terence's tested text. ----
+const HANDS = ["ltuq2", "bpa4c", "zxy14"]; // B (the default), E and G, picked by Terence on 2026-12-10
+const handOf = (h) => (HANDS.includes(h) ? h : HANDS[0]);
+const READ_INK_PROMPT = "Transcribe this handwriting exactly as written, line by line, letter by letter, including capitals and punctuation. Do not correct or guess. Reply with the transcription only, one line for each handwritten line.";
+
+async function readInk(env, png) {
+  const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });
+  const r = await client.messages.create({
+    model: "claude-haiku-5-5", max_tokens: 300, thinking: { type: "disabled" },
+    messages: [{ role: "user", content: [
+      { type: "image", source: { type: "base64", media_type: "image/png", data: png } },
+      { type: "text", text: READ_INK_PROMPT },
+    ] }],
+  });
+  return r.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
+}
+
 export class Journal extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -123,6 +141,9 @@ export class Journal extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS images(key TEXT NOT NULL, style TEXT NOT NULL, status TEXT NOT NULL, image BLOB, error TEXT,
       PRIMARY KEY(key, style))`);
     try { this.sql.exec("ALTER TABLE images ADD COLUMN made INTEGER"); } catch (x) {}
+    // One handwritten copy of a poem per hand: an SVG path in its viewBox, as the phone wrote it.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS inks(key TEXT NOT NULL, hand TEXT NOT NULL, vb TEXT NOT NULL, d TEXT NOT NULL,
+      tries INTEGER, ok INTEGER, made INTEGER, PRIMARY KEY(key, hand))`);
     // Drawings made before styles existed are the "ink" style. Copy them over once (the old column is left as it was).
     this.sql.exec(`INSERT OR IGNORE INTO images(key, style, status, image)
       SELECT key, 'ink', CASE WHEN image IS NOT NULL THEN 'done' WHEN image_status = 'failed' THEN 'failed' ELSE 'pending' END, image
@@ -144,13 +165,35 @@ export class Journal extends DurableObject {
     let hit;
     if (p === "/api/state" && m === "GET") {
       return json({ entries: this.list(), live: WORD_POEM_VERSION,
-        models: Object.fromEntries(Object.keys(STYLES).map((k) => [k, (REFS[k] ? REF_MODEL : IMAGE_MODEL).split("/").pop()])), settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "penwash")) } });
+        models: Object.fromEntries(Object.keys(STYLES).map((k) => [k, (REFS[k] ? REF_MODEL : IMAGE_MODEL).split("/").pop()])), settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "penwash")), hand: handOf(this.setting("hand")) } });
     }
     if (p === "/api/entries" && m === "POST") {
       const { text } = await req.json().catch(() => ({}));
       const t = [...String(text ?? "").trim()].slice(0, 100).join("").trim(); // a word or a phrase, 100 characters at most
       if (!t) return json({ error: "empty" }, 400);
       return json({ key: await this.add(t, null, Date.now()) });
+    }
+    if ((hit = p.match(/^\/api\/entries\/(e\d+)\/(readink|ink)$/)) && m === "POST") {
+      const [, key, act] = hit;
+      const e = this.row(key);
+      if (!e || e.status !== "ready") return json({ error: "missing" }, 404);
+      const body = await req.json().catch(() => ({}));
+      if (act === "readink") {
+        // A PNG of the ink, drawn by the phone. Claude reads it; the phone compares and rewrites any line that came out wrong.
+        if (typeof body.png !== "string" || body.png.length > 2_000_000 || !/^[A-Za-z0-9+/=]+$/.test(body.png)) return json({ error: "bad png" }, 400);
+        try { return json({ text: await readInk(this.env, body.png) }); }
+        catch (x) { return json({ error: String(x?.message ?? x).slice(0, 200) }, 502); }
+      }
+      const { hand, vb, d, tries, ok } = body;
+      if (!HANDS.includes(hand) || typeof vb !== "string" || !/^[\d. ]{7,40}$/.test(vb) || typeof d !== "string" || d.length > 400_000 || !/^[ML\d. -]+$/.test(d)) return json({ error: "bad ink" }, 400);
+      this.sql.exec("INSERT OR REPLACE INTO inks(key, hand, vb, d, tries, ok, made) VALUES(?, ?, ?, ?, ?, ?, ?)",
+        key, hand, vb, d, Number(tries) || 0, ok ? 1 : 0, Date.now());
+      return json({ ok: true });
+    }
+    if ((hit = p.match(/^\/api\/ink\/(e\d+)\/(\w+)$/)) && m === "GET") {
+      const r = this.sql.exec("SELECT vb, d FROM inks WHERE key = ? AND hand = ?", hit[1], hit[2]).toArray()[0];
+      if (!r) return json({ error: "not found" }, 404);
+      return json(r);
     }
     if ((hit = p.match(/^\/api\/entries\/(e\d+)\/(decision|another|retry|take|draw|redraw)$/)) && m === "POST") {
       const [, key, act] = hit;
@@ -191,6 +234,7 @@ export class Journal extends DurableObject {
       if ("drawings" in body) this.sql.exec("INSERT OR REPLACE INTO settings(k, v) VALUES('drawings', ?)", JSON.stringify(!!body.drawings));
       // Changing the style draws nothing by itself: older cards get a "Draw it in this style" button instead.
       if ("style" in body) this.sql.exec("INSERT OR REPLACE INTO settings(k, v) VALUES('style', ?)", JSON.stringify(styleOf(body.style)));
+      if ("hand" in body) this.sql.exec("INSERT OR REPLACE INTO settings(k, v) VALUES('hand', ?)", JSON.stringify(handOf(body.hand)));
       return json({ ok: true });
     }
     return json({ error: "not found" }, 404);
@@ -213,13 +257,15 @@ export class Journal extends DurableObject {
     const pics = {};
     const made = {};
     const errs = {};
+    const inks = {};
+    for (const i of this.sql.exec("SELECT key, hand FROM inks").toArray()) (inks[i.key] ??= []).push(i.hand);
     for (const i of this.sql.exec("SELECT key, style, status, made, error FROM images").toArray()) {
       (pics[i.key] ??= {})[i.style] = i.status;
       if (i.status === "failed" && i.error) (errs[i.key] ??= {})[i.style] = i.error;
       (made[i.key] ??= {})[i.style] = i.made || 0;
     }
     return rows.map((r) => ({ ...r, brief: r.brief ? JSON.parse(r.brief) : null, take: r.take ? JSON.parse(r.take) : null,
-      images: pics[r.key] || {}, image_v: made[r.key] || {}, image_err: errs[r.key] || {} }));
+      images: pics[r.key] || {}, image_v: made[r.key] || {}, image_err: errs[r.key] || {}, inks: inks[r.key] || [] }));
   }
 
   queueDrawing(key) {

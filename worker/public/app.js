@@ -6,7 +6,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 30"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 31"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -88,13 +88,121 @@ const art = (e) => {
   const st = settings.style || "penwash", s = e.images?.[st];
   if (s === "done") {
     const src = `/api/image/${esc(e.key)}/${esc(st)}?v=${esc(e.image_v?.[st] || 0)}`;
-    return `<img src="${whitened.get(src) || src}" data-src="${src}" alt="A drawing of the poem">`;
+    return `<img class="art reveal${seen.has(src) ? "" : " hide"}" src="${whitened.get(src) || src}" data-src="${src}" alt="A drawing of the poem">`;
   }
   if (s === "pending") return `<p class="wait"><span><span class="dot"></span>Drawing…</span></p>`;
   if (s === "failed") return `<p class="wait"><span>The drawing did not come out.${e.image_err?.[st] ? `<br><small class="err">${esc(e.image_err[st])}</small>` : ""}<br><button class="turn" data-act="draw">Try again</button></span></p>`;
   return `<p class="wait"><span>No ${esc(STYLE_NAMES[st].toLowerCase())} drawing yet.<br><button class="turn" data-act="draw">Draw it in this style</button></span></p>`;
 };
-const poem = (e) => `<div class="txt"><p class="poem">${esc(e.haiku)}</p></div>`;
+// ---- Handwriting: the phone writes each poem in the chosen hand with PenGPT, in a Web Worker (pen/pen.js).
+// Claude reads the ink back; a line that does not read as written is rewritten, up to three more times.
+const HANDS = { ltuq2: "B", bpa4c: "E", zxy14: "G" };
+const INK_WEIGHT = 1.2, TRIES = 4;
+const hand = () => (HANDS[settings.hand] ? settings.hand : "ltuq2");
+const inks = new Map(), inkBusy = new Set(), seen = new Set();
+let pen = null, penBroken = false, penJobs = 0, inkQueue = Promise.resolve();
+function penWrite(text, writer, temperature, seed) {
+  if (!pen) {
+    pen = new Worker("pen/pen.js?v=1", { type: "module" });
+    pen.waiting = new Map();
+    pen.onmessage = ({ data: m }) => { const w = pen.waiting.get(m.id); pen.waiting.delete(m.id); if (m.error) { penBroken = true; w.no(new Error(m.error)); } else w.ok(m); };
+    pen.onerror = () => { penBroken = true; for (const w of pen.waiting.values()) w.no(new Error("pen failed")); };
+  }
+  const id = ++penJobs;
+  return new Promise((ok, no) => { pen.waiting.set(id, { ok, no }); pen.postMessage({ id, text, writer, temperature, seed }); });
+}
+// Lay the lines out 0.8 apart and turn them into one SVG path, 100 units to a pen unit.
+function compose(lines) {
+  const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+  lines.forEach((l, i) => { lo[0] = Math.min(lo[0], l.lo[0]); lo[1] = Math.min(lo[1], l.lo[1] + i * 0.8); hi[0] = Math.max(hi[0], l.hi[0]); hi[1] = Math.max(hi[1], l.hi[1] + i * 0.8); });
+  lo[0] -= 0.15; lo[1] -= 0.15; hi[0] += 0.15; hi[1] += 0.15;
+  const d = [];
+  lines.forEach((l, i) => {
+    for (const s of l.strokes) {
+      const xy = [];
+      for (let k = 0; k < s.length; k += 2) xy.push([(s[k] - lo[0]) * 100, (s[k + 1] + i * 0.8 - lo[1]) * 100]);
+      if (xy.length === 1) xy.push([xy[0][0] + 0.3, xy[0][1] + 0.3]);
+      d.push("M" + xy.map(([u, v]) => `${u.toFixed(1)} ${v.toFixed(1)}`).join(" L"));
+    }
+  });
+  return { vb: `0 0 ${((hi[0] - lo[0]) * 100).toFixed(0)} ${((hi[1] - lo[1]) * 100).toFixed(0)}`, d: d.join(" ") };
+}
+// What Claude reads: black ink on white, a bolder line than the card's, at the size the hands were screened at.
+function inkPng(ink) {
+  const [, , w, h] = ink.vb.split(" ").map(Number), k = 0.7, c = document.createElement("canvas");
+  c.width = Math.ceil(w * k); c.height = Math.ceil(h * k);
+  const x = c.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+  x.scale(k, k); x.lineWidth = 4.3; x.lineCap = x.lineJoin = "round"; x.strokeStyle = "#000";
+  x.stroke(new Path2D(ink.d));
+  return c.toDataURL("image/png").split(",")[1];
+}
+const plain = (s) => s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ").trim();
+function likeness(a, b) {
+  if (a === b) return 1;
+  const m = a.length, n = b.length, row = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = row[0]; row[0] = i;
+    for (let j = 1; j <= n; j++) { const t = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+  }
+  return 1 - row[n] / Math.max(m, n, 1);
+}
+async function writeInk(e, writer) {
+  if (writer !== hand() || penBroken) throw new Error("skipped"); // the hand changed while this waited its turn
+  const lines = e.haiku.split("\n").map((t) => t.trim()).filter(Boolean), best = lines.map(() => null);
+  let tries = 0;
+  for (let attempt = 0; attempt < TRIES; attempt++) {
+    const todo = lines.map((_, i) => i).filter((i) => !best[i] || best[i].score < 1);
+    if (!todo.length) break;
+    const fresh = {};
+    for (const i of todo) fresh[i] = await penWrite(lines[i], writer, attempt ? 0.25 : 0, attempt);
+    tries++;
+    let read = null;
+    try { read = (await api(`/api/entries/${e.key}/readink`, { png: inkPng(compose(lines.map((_, i) => fresh[i] || best[i].line))) })).text; } catch (x) {}
+    const got = read == null ? null : read.split("\n").map(plain).filter(Boolean);
+    for (const i of todo) {
+      const score = got && got.length === lines.length ? likeness(plain(lines[i]), got[i]) : 0;
+      if (!best[i] || score > best[i].score) best[i] = { line: fresh[i], score };
+    }
+    if (read == null) break; // the read did not come back: keep the first writing rather than spend more
+  }
+  const ink = compose(best.map((b) => b.line));
+  await api(`/api/entries/${e.key}/ink`, { hand: writer, ...ink, tries, ok: best.every((b) => b.score === 1) }).catch(() => {});
+  return ink;
+}
+// Make sure the card has its ink in the chosen hand: fetch it if it was written before, else write it (one at a time).
+function wantInk(e) {
+  const writer = hand(), id = `${e.key}/${writer}`;
+  if (penBroken || inks.has(id) || inkBusy.has(id) || !e.haiku) return;
+  inkBusy.add(id);
+  const got = (e.inks || []).includes(writer)
+    ? api(`/api/ink/${e.key}/${writer}`)
+    : (inkQueue = inkQueue.then(() => writeInk(e, writer), () => writeInk(e, writer)));
+  got.then((ink) => { inks.set(id, ink); showInk(e.key, id); })
+    .catch(() => { if (penBroken) render(); })
+    .finally(() => inkBusy.delete(id));
+}
+const inkSvg = (id, label) => { const k = inks.get(id); return `<svg class="ink reveal${seen.has(id) ? "" : " hide"}" data-ink="${esc(id)}" viewBox="${esc(k.vb)}" role="img" aria-label="${esc(label)}"><path d="${esc(k.d)}" stroke-width="${(INK_WEIGHT * 100 / 72).toFixed(2)}"/></svg>`; };
+function showInk(key, id) {
+  const e = entries.find((x) => x.key === key), t = document.querySelector(`.slide[data-k="${key}"] .f .txt`);
+  if (!e || !t || id !== `${key}/${hand()}`) return;
+  t.innerHTML = inkSvg(id, e.haiku);
+  sharpen();
+}
+// Blur to sharp, once per page visit for each poem and each drawing.
+function sharpen() {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    for (const el of document.querySelectorAll(".ink.hide")) { el.classList.remove("hide"); seen.add(el.dataset.ink); }
+  }));
+}
+const watcher = "IntersectionObserver" in window ? new IntersectionObserver((es) => {
+  for (const x of es) if (x.isIntersecting) { const e = entries.find((y) => y.key === x.target.dataset.k); if (e) wantInk(e); }
+}, { rootMargin: "200px" }) : null;
+const poem = (e) => {
+  const id = `${e.key}/${hand()}`;
+  if (inks.has(id)) return `<div class="txt">${inkSvg(id, e.haiku)}</div>`;
+  return `<div class="txt"><p class="poem${penBroken ? "" : " ghost"}">${esc(e.haiku)}</p></div>`;
+};
 
 function slide(e) {
   const k = esc(e.key);
@@ -150,12 +258,16 @@ function render() {
     upd();
   });
 
+  if (watcher) { watcher.disconnect(); for (const el of document.querySelectorAll(".slide[data-k]")) if (entries.find((x) => x.key === el.dataset.k && x.status === "ready")) watcher.observe(el); }
+  else entries.filter((x) => x.status === "ready" && x.decision !== "discarded").forEach(wantInk);
+  sharpen();
+  document.querySelectorAll("#hands button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.hand === hand()));
   $("artOn").setAttribute("aria-pressed", settings.drawings);
   document.querySelectorAll("#styles button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.style === (settings.style || "penwash")));
   $("styles").hidden = !settings.drawings || !posts.length;
   $("artOff").setAttribute("aria-pressed", !settings.drawings);
   $("ver").textContent = `Live poet: ${live || "unknown"}. ${PAGE}.`;
-  $("cfg").textContent = [PAGE, live || "poet ?", settings.drawings ? models[settings.style || "penwash"] : "text only"].filter(Boolean).join(" · ");
+  $("cfg").textContent = [PAGE, live || "poet ?", "hand " + HANDS[hand()], settings.drawings ? models[settings.style || "penwash"] : "text only"].filter(Boolean).join(" · ");
 }
 
 document.body.addEventListener("keydown", (ev) => {
@@ -170,6 +282,9 @@ document.body.addEventListener("click", async (ev) => {
     // Turn the card in place so the 3D turn animates, then re-render once it has landed (for the Redraw link).
     flipped.has(k) ? flipped.delete(k) : flipped.add(k);
     b.setAttribute("aria-pressed", flipped.has(k));
+    // The drawing sharpens out of a blur the first time it is turned to.
+    const img = b.querySelector("img.art.hide");
+    if (img && flipped.has(k)) setTimeout(() => { img.classList.remove("hide"); seen.add(img.dataset.src); }, 180);
     clearTimeout(flipT); flipT = setTimeout(render, 600);
     return;
   }
@@ -241,6 +356,12 @@ $("styles").addEventListener("click", async (ev) => {
   if (!b) return;
   settings.style = b.dataset.style; render();
   try { await api("/api/settings", { style: b.dataset.style }); } catch (x) {}
+});
+$("hands").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-hand]");
+  if (!b) return;
+  settings.hand = b.dataset.hand; render();
+  try { await api("/api/settings", { hand: b.dataset.hand }); } catch (x) {}
 });
 const setArt = async (on) => { settings.drawings = on; render(); try { await api("/api/settings", { drawings: on }); await load(); } catch (x) {} };
 $("artOn").addEventListener("click", () => setArt(true));
