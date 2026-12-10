@@ -7,7 +7,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 36"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 37"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -421,6 +421,15 @@ $("dockTab").addEventListener("click", () => { dock(true); $("dockX").focus(); }
 $("dockX").addEventListener("click", () => { dock(false); $("dockTab").focus(); });
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("dock").hidden) { dock(false); $("dockTab").focus(); } });
 try { if (localStorage.getItem("hj-dock")) dock(true); } catch (x) {}
+// Title font, remembered on this device: the hand or Helvetica.
+function titles(t) {
+  document.documentElement.dataset.title = t;
+  for (const b of document.querySelectorAll("#titles button")) b.setAttribute("aria-pressed", b.dataset.t === t);
+  try { localStorage.setItem("hj-title", t); } catch (x) {}
+}
+$("titles").addEventListener("click", (ev) => { const b = ev.target.closest("button[data-t]"); if (b) titles(b.dataset.t); });
+let savedTitle = "hand"; try { savedTitle = localStorage.getItem("hj-title") || "hand"; } catch (x) {}
+titles(savedTitle);
 $("artOff").addEventListener("click", () => setArt(false));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 load();

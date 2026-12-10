@@ -67,7 +67,7 @@ footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid va
 /* Feed: posts newest first; each post is a row of cards you swipe sideways. */
 .bar{display:flex;justify-content:space-between;align-items:center;margin:0 0 26px}.bar[hidden]{display:none}
 .post{margin:0 0 44px}
-.post .ph{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 12px}
+.post .ph{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 8px}
 .post .w{font:400 24px/30px var(--hand);color:#000;letter-spacing:0;margin:0;overflow-wrap:anywhere;font-synthesis:none}
 .post .when{font:300 14px/30px var(--helv);color:#000;text-align:right;flex:none}
 .rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:-40px -20px -70px;padding:42px 20px 76px;scrollbar-width:none;overscroll-behavior-x:contain}
@@ -105,6 +105,22 @@ footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid va
 .tk .rd{margin:0;font-size:14px;line-height:1.45;color:var(--mute)}
 .empty{color:var(--mute);text-align:center;margin:10px 0 40px}
 .vtag{display:inline-block;font-size:11px;font-weight:600;color:var(--faint);background:var(--tile);border-radius:6px;padding:2px 6px;margin-right:8px}
+/* Titles: the hand (Reenie Beanie) or Helvetica, picked in settings until the drawings decide it. */
+[data-title=helv] .post .w{font:300 16px/30px var(--helv)}
+/* Desktop, from the Figma frames: one 362px column in the middle, the name and a signature in the corners. */
+.corner{display:none}
+@media(min-width:900px){
+  body{background:#fff}
+  .wrap{max-width:402px;padding-top:58px}
+  header h1{visibility:hidden}
+  .slide,.rail .slide:only-child{flex-basis:100%}
+  [data-title=helv] .post .w{font:400 14px/30px var(--helv)}
+  .corner{display:block;position:fixed;bottom:60px;margin:0;line-height:30px;color:#000;white-space:nowrap;pointer-events:none}
+  .corner.name{left:60px;font:700 20px/30px var(--helv);letter-spacing:-.4px}
+  .corner.sign{right:60px;font:300 20px/30px var(--helv)}
+  [data-title=helv] .corner.name{font-size:30px;letter-spacing:-.6px}
+  [data-title=helv] .corner.sign{font:400 30px/30px var(--hand);letter-spacing:-.6px}
+}
 .count2{color:var(--faint);font-size:12px;text-align:center;margin:4px 0 0}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:rgba(29,29,31,.92);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:#fff;border-radius:999px;padding:6px 6px 6px 20px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:10;font-size:15px;white-space:nowrap}
 .toast[hidden]{display:none}#styles button{font-size:14px}.err{display:block;font-size:11px;color:var(--faint);margin:6px 0;word-break:break-word}
@@ -135,15 +151,18 @@ footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid va
     <button class="dock-tab" id="dockTab" aria-expanded="false" aria-controls="dock" aria-label="Show settings">Aa</button>
     <aside class="dock" id="dock" hidden aria-label="Settings">
       <div class="dock-h"><span>Settings</span><button class="dock-x" id="dockX" aria-label="Hide settings">×</button></div>
-      <p class="dl" style="margin-top:4px">Back of the card</p>
+      <p class="dl" style="margin-top:4px">Titles</p>
+      <div class="seg" id="titles"><button data-t="hand">Hand</button><button data-t="helv">Helvetica</button></div>
+      <p class="dl">Back of the card</p>
       <div class="seg"><button id="artOn" aria-pressed="true">Drawing</button><button id="artOff" aria-pressed="false">Text only</button></div>
       <div id="styleRow"><p class="dl">Drawing style</p>
       <div class="seg" id="styles" aria-label="Drawing style"><button data-style="penwash">Pen</button><button data-style="brush">Brush</button><button data-style="watercolor">Watercolor</button></div></div>
     </aside>
     <footer><p>Private to you: your words live in your own Cloudflare account, behind your passphrase. Claude writes each poem; Cloudflare draws the picture. <span id="ver"></span> <button class="link" id="logout">Lock</button></p></footer>
   </div>
+  <p class="corner name">Small Truths.</p><p class="corner sign">Terence Kim</p>
   <div id="status" class="msg">Opening your journal…</div>
 </div>
-<script src="app.js?v=36"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>
