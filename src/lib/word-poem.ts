@@ -5,7 +5,8 @@ import { LISTENER_PROMPT, POET_PROMPT_V3, WORD_POEM_VERSION } from "./prompts/wo
 import { CRISIS_NOTE } from "./prompts/haiku-turn-draft";
 
 export const LISTENER_MODEL = "claude-haiku-5-5";
-export const POET_MODEL = "claude-opus-5-5";
+// Sonnet since 2026-12-10: a blind test on 10 words came out 5 to 5 against Opus, at about a seventh of the cost.
+export const POET_MODEL = "claude-sonnet-5-5";
 export const WORD_POEM_LABEL = `${WORD_POEM_VERSION}, ${LISTENER_MODEL} listens, ${POET_MODEL} writes`;
 
 export type WordPoemResult =
@@ -17,7 +18,7 @@ async function ask(client: Anthropic, model: string, system: string, content: st
     model,
     max_tokens: 8000,
     output_config: { effort },
-    // Haiku has no server-side refusal fallback; Opus does.
+    // Haiku has no server-side refusal fallback; Opus and Sonnet do.
     ...(model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
     system,
     messages: [{ role: "user", content }],
