@@ -32,6 +32,18 @@ const COOKIE = "Path=/; HttpOnly; Secure; SameSite=Lax";
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    const me = () => env.JOURNAL.get(env.JOURNAL.idFromName("me"));
+    // The public site: the cards Terence chose to publish, from the Figma frames.
+    if (url.pathname === "/" && req.method === "GET") {
+      const { rows, look } = await (await me().fetch(new Request("https://do/public/list"))).json();
+      return new Response(publicPage(rows, look), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+    // A small admin page, behind the journal's own passphrase for now (prototype).
+    if (url.pathname === "/admin" && req.method === "GET") {
+      if (!(await unlocked(req, env))) return Response.redirect(new URL("/journal", url), 302);
+      const st = await (await me().fetch(new Request("https://do/admin/stats"))).json();
+      return new Response(adminPage(st), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
 
     if (url.pathname === "/api/login" && req.method === "POST") {
@@ -48,9 +60,115 @@ export default {
     }
     if (url.pathname === "/api/logout" && req.method === "POST") return json({ ok: true }, 200, { "set-cookie": `hj=; ${COOKIE}; Max-Age=0` });
     if (!(await unlocked(req, env))) return json({ error: "locked" }, 401);
-    return env.JOURNAL.get(env.JOURNAL.idFromName("me")).fetch(req);
+    return me().fetch(req);
   },
 };
+
+const LOOK_DEFAULT = { title: "hand", titleSize: 24, poemSize: 20, poemWeight: 300, bg: "#fcfcfc", radius: 30, shadow: 8 };
+// The look, tweaked on /admin: one set of values for the journal and the public site.
+function lookOf(v) {
+  const o = { ...LOOK_DEFAULT }, x = v && typeof v === "object" ? v : {};
+  const int = (k, lo, hi) => { const n = Math.round(Number(x[k])); if (n >= lo && n <= hi) o[k] = n; };
+  if (["hand", "helv"].includes(x.title)) o.title = x.title;
+  int("titleSize", 14, 48); int("poemSize", 14, 28); int("radius", 0, 60); int("shadow", 0, 30);
+  if ([300, 400, 500, 700].includes(Number(x.poemWeight))) o.poemWeight = Number(x.poemWeight);
+  if (/^#[0-9a-fA-F]{6}$/.test(x.bg)) o.bg = x.bg;
+  return o;
+}
+const lookCss = (l) => `:root{--bg:${l.bg};--tsize:${l.titleSize}px;--psize:${l.poemSize}px;--pweight:${l.poemWeight};--radius:${l.radius}px;--shadow:${l.shadow / 100}}`;
+const escH = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const shortDay = (ts) => new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const FONTS = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;700&family=Nanum+Pen+Script&family=Reenie+Beanie&display=swap" rel="stylesheet">';
+
+function publicPage(rows, look) {
+  const cards = rows.map((r) => `<article class="post"><div class="ph"><h2 class="w">${escH(r.text)}</h2><time datetime="${new Date(r.created_at).toISOString()}">${escH(shortDay(r.created_at))}</time></div>
+<div class="card"><p class="poem">${escH(r.haiku)}</p></div></article>`).join("\n");
+  return `<!DOCTYPE html><html lang="en" data-title="${look.title}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Small Truths</title><meta name="description" content="Small Truths: short poems by Terence Kim."><meta name="theme-color" content="#fcfcfc">
+<meta property="og:title" content="Small Truths"><meta property="og:description" content="Short poems by Terence Kim.">
+${FONTS}
+<style>
+${lookCss(look)}
+:root{color-scheme:light;--helv:"Helvetica Neue","Inter",Helvetica,Arial,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;--hand:"Reenie Beanie","Nanum Pen Script",cursive}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:#000;font:300 16px/1.5 var(--helv);-webkit-font-smoothing:antialiased}
+.top{display:flex;justify-content:space-between;align-items:baseline;max-width:402px;margin:0 auto;padding:28px 20px 0}
+.name{margin:0;font:700 20px/30px var(--helv);letter-spacing:-.4px}.sign{margin:0;font:300 20px/30px var(--helv)}
+main{max-width:402px;margin:0 auto;padding:22px 20px 80px;display:flex;flex-direction:column;gap:22px}
+.ph{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 8px;padding:0 4px}
+.w{margin:0;font:400 var(--tsize)/30px var(--hand);overflow-wrap:anywhere}
+[data-title=helv] .w{font:300 16px/30px var(--helv)}
+time{font:300 14px/30px var(--helv);flex:none}
+.card{aspect-ratio:1/1;border-radius:var(--radius);background:#fff;box-shadow:0 16px 80px 2px rgba(0,0,0,var(--shadow));display:flex;align-items:center;padding:0 30px;overflow:hidden}
+.poem{margin:0;flex:1 1 auto;font:var(--pweight) var(--psize)/1.5 var(--helv);white-space:pre}
+.empty{text-align:center;color:#86868b;margin-top:30vh}
+@media(min-width:900px){
+  .top{display:contents}
+  [data-title=helv] .w{font:400 14px/30px var(--helv)}
+  [data-title=helv] .name{font-size:30px;letter-spacing:-.6px}
+  [data-title=helv] .sign{font:400 30px/30px var(--hand);letter-spacing:-.6px}
+  .name,.sign{position:fixed;bottom:60px;white-space:nowrap}.name{left:60px}.sign{right:60px}
+  main{padding-top:58px;padding-bottom:140px}
+}
+</style></head><body>
+<header class="top"><p class="name">Small Truths.</p><p class="sign">Terence Kim</p></header>
+<main>${cards || '<p class="empty">Nothing here yet.</p>'}</main>
+<script>
+for (const t of document.querySelectorAll("time")) t.textContent = new Date(t.dateTime).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+function fit() { for (const el of document.querySelectorAll(".poem")) { el.style.fontSize = ""; for (let px = parseFloat(getComputedStyle(el).fontSize) - 1; el.scrollWidth > el.clientWidth + 1 && px >= 15; px--) el.style.fontSize = px + "px"; } }
+fit(); document.fonts && document.fonts.ready.then(fit); addEventListener("resize", fit);
+</script></body></html>`;
+}
+
+function adminPage(st) {
+  const row = (k, v) => `<tr><th>${escH(k)}</th><td>${escH(v)}</td></tr>`;
+  const days = st.days.map((d) => `<tr><th>${escH(d.day)}</th><td>${d.posts}</td><td>${d.cards}</td><td>${d.saved}</td><td>${d.drawings}</td></tr>`).join("");
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Small Truths admin</title>
+<style>body{margin:0;font:15px/1.5 -apple-system,system-ui,sans-serif;color:#1d1d1f;background:#fff}
+nav{display:flex;gap:18px;padding:14px 32px;border-bottom:1px solid #e5e5ea;background:#f5f5f7;font-size:14px}nav b{margin-right:auto}a{color:#0071e3;text-decoration:none}
+main{max-width:1000px;padding:24px 32px 60px}h1{font-size:22px;letter-spacing:-.02em;margin:8px 0 14px}h2{font-size:17px;margin:28px 0 8px}
+.look{display:flex;gap:32px;align-items:flex-start;margin-bottom:36px}form{flex:1;display:grid;gap:14px;max-width:420px}
+label{display:grid;grid-template-columns:120px 1fr;align-items:center;gap:6px 12px;font-weight:500}label output{grid-column:1;color:#6e6e73;font-weight:400;font-size:13px;grid-row:2}
+label input[type=range]{grid-column:2;grid-row:1/3}select,input[type=color]{font:inherit;padding:6px 8px;border:1px solid #d2d2d7;border-radius:8px;background:#fff;min-height:36px}input[type=color]{width:70px;padding:2px}
+.note{color:#6e6e73;font-size:13px;margin:4px 0 0}iframe{width:402px;height:720px;border:1px solid #e5e5ea;border-radius:24px;flex:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.tile{background:#f5f5f7;border-radius:14px;padding:14px 16px}.tile b{display:block;font-size:28px;letter-spacing:-.02em}.tile span{color:#6e6e73;font-size:13px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #eee;font-weight:400}thead th{color:#6e6e73;font-size:13px}tbody th{font-weight:500}
+</style></head><body>
+<nav><b>Small Truths admin</b><a href="/admin">Settings</a><a href="/journal">Journal</a><a href="/">Public site</a></nav>
+<main>
+<h1>Look</h1>
+<div class="look"><form id="look">
+<label>Titles<select name="title"><option value="hand">Hand (Reenie Beanie)</option><option value="helv">Helvetica</option></select></label>
+<label>Title size <output></output><input type="range" name="titleSize" min="14" max="48"></label>
+<label>Poem size <output></output><input type="range" name="poemSize" min="14" max="28"></label>
+<label>Poem weight<select name="poemWeight"><option value="300">Light</option><option value="400">Regular</option><option value="500">Medium</option><option value="700">Bold</option></select></label>
+<label>Background<input type="color" name="bg"></label>
+<label>Corners <output></output><input type="range" name="radius" min="0" max="60"></label>
+<label>Shadow <output></output><input type="range" name="shadow" min="0" max="30"></label>
+<p class="note" id="saved">Changes save as you go. The preview is the public site at phone width.</p>
+</form><iframe id="pv" src="/" title="Public site preview"></iframe></div>
+<h1>Numbers</h1>
+<div class="tiles">${[["Posts", st.posts], ["Cards written", st.cards], ["Kept", st.saved], ["Discarded", st.discarded], ["Waiting on you", st.undecided], ["Published", st.published], ["Keep rate", st.keepRate], ["Avg Claude read", st.avgRead]].map(([k, v]) => `<div class="tile"><b>${escH(v)}</b><span>${escH(k)}</span></div>`).join("")}</div>
+<h2>Drawings</h2><table><tbody>${Object.entries(st.drawings).map(([k, v]) => row(k, v)).join("") || row("None yet", "")}</tbody></table>
+<h2>Poet versions</h2><table><tbody>${Object.entries(st.versions).map(([k, v]) => row(k, v)).join("")}</tbody></table>
+<h2>Last 14 days (UTC)</h2><table><thead><tr><th>Day</th><th>Posts</th><th>Cards</th><th>Kept</th><th>Drawings</th></tr></thead><tbody>${days}</tbody></table>
+</main>
+<script>
+const L = ${JSON.stringify(st.look)}, f = document.getElementById("look");
+const unit = { titleSize: "px", poemSize: "px", radius: "px", shadow: "%" };
+for (const [k, v] of Object.entries(L)) if (f.elements[k]) f.elements[k].value = v;
+const outs = () => { for (const el of f.querySelectorAll("input[type=range]")) el.previousElementSibling.textContent = el.value + unit[el.name]; };
+outs();
+let t;
+f.addEventListener("input", () => { outs(); clearTimeout(t); t = setTimeout(save, 250); });
+async function save() {
+  const body = Object.fromEntries(new FormData(f));
+  const r = await fetch("/api/look", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  document.getElementById("saved").textContent = r.ok ? "Saved." : "Did not save (" + r.status + ").";
+  document.getElementById("pv").contentWindow.location.reload();
+}
+</script></body></html>`;
+}
 
 // ---- Drawing for the card back. DRAFT prompts by Claude, not Terence's tested text. ----
 const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
@@ -138,7 +256,7 @@ export class Journal extends DurableObject {
       status TEXT NOT NULL, haiku TEXT, brief TEXT, version TEXT, survivors INTEGER, made_at INTEGER,
       decision TEXT, decided_at INTEGER, image BLOB, image_status TEXT, scene TEXT, error TEXT)`);
     this.sql.exec("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)");
-    for (const c of ["take TEXT", "take_status TEXT"]) try { this.sql.exec(`ALTER TABLE entries ADD COLUMN ${c}`); } catch (x) {}
+    for (const c of ["take TEXT", "take_status TEXT", "published INTEGER"]) try { this.sql.exec(`ALTER TABLE entries ADD COLUMN ${c}`); } catch (x) {}
     this.sql.exec(`CREATE TABLE IF NOT EXISTS images(key TEXT NOT NULL, style TEXT NOT NULL, status TEXT NOT NULL, image BLOB, error TEXT,
       PRIMARY KEY(key, style))`);
     try { this.sql.exec("ALTER TABLE images ADD COLUMN made INTEGER"); } catch (x) {}
@@ -164,9 +282,27 @@ export class Journal extends DurableObject {
     const { pathname: p } = new URL(req.url);
     const m = req.method;
     let hit;
+    // Internal only: the Worker calls these paths itself (they are not under /api, so no request from outside reaches them).
+    if (p === "/public/list") {
+      return json({ look: lookOf(this.setting("look")), rows: this.sql.exec(`SELECT e.key, COALESCE(o.text, e.text) AS text, e.haiku, e.created_at FROM entries e LEFT JOIN entries o ON o.key = e.of
+        WHERE e.published IS NOT NULL AND e.decision = 'saved' AND e.status = 'ready' ORDER BY e.created_at DESC, e.key DESC`).toArray() });
+    }
+    if (p === "/admin/stats") return json({ ...this.stats(), look: lookOf(this.setting("look")) });
+    if (p === "/api/look" && m === "POST") {
+      const look = lookOf(await req.json().catch(() => ({})));
+      this.sql.exec("INSERT OR REPLACE INTO settings(k, v) VALUES('look', ?)", JSON.stringify(look));
+      return json({ look });
+    }
+    if ((hit = p.match(/^\/api\/entries\/(e\d+)\/publish$/)) && m === "POST") {
+      const e = this.row(hit[1]);
+      if (!e || e.status !== "ready" || e.decision !== "saved") return json({ error: "keep it first" }, 400);
+      const { on } = await req.json().catch(() => ({}));
+      this.sql.exec("UPDATE entries SET published = ? WHERE key = ?", on ? Date.now() : null, hit[1]);
+      return json({ ok: true });
+    }
     if (p === "/api/state" && m === "GET") {
       return json({ entries: this.list(), live: WORD_POEM_VERSION,
-        models: Object.fromEntries(Object.keys(STYLES).map((k) => [k, (REFS[k] ? REF_MODEL : IMAGE_MODEL).split("/").pop()])), settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "penwash")), hand: handOf(this.setting("hand")) } });
+        models: Object.fromEntries(Object.keys(STYLES).map((k) => [k, (REFS[k] ? REF_MODEL : IMAGE_MODEL).split("/").pop()])), settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "penwash")), hand: handOf(this.setting("hand")), look: lookOf(this.setting("look")) } });
     }
     if (p === "/api/entries" && m === "POST") {
       const { text } = await req.json().catch(() => ({}));
@@ -250,9 +386,35 @@ export class Journal extends DurableObject {
     return key;
   }
 
+  stats() {
+    const one = (q, ...a) => Object.values(this.sql.exec(q, ...a).toArray()[0] || { n: 0 })[0] ?? 0;
+    const cards = one("SELECT COUNT(*) FROM entries WHERE status = 'ready'");
+    const saved = one("SELECT COUNT(*) FROM entries WHERE status = 'ready' AND decision = 'saved'");
+    const discarded = one("SELECT COUNT(*) FROM entries WHERE status = 'ready' AND decision = 'discarded'");
+    const reads = this.sql.exec("SELECT take FROM entries WHERE take IS NOT NULL").toArray().map((r) => Number(JSON.parse(r.take)?.rating)).filter((x) => x > 0);
+    const drawings = {};
+    for (const r of this.sql.exec("SELECT style, status, COUNT(*) AS n FROM images GROUP BY style, status").toArray()) drawings[`${r.style} ${r.status}`] = r.n;
+    const versions = {};
+    for (const r of this.sql.exec("SELECT COALESCE(version, 'none') AS v, COUNT(*) AS n FROM entries WHERE status = 'ready' GROUP BY v ORDER BY n DESC").toArray()) versions[r.v.split(",")[0]] = r.n;
+    const days = [];
+    for (let i = 0; i < 14; i++) {
+      const start = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() - i), end = start + 86400000;
+      days.push({ day: new Date(start).toISOString().slice(0, 10),
+        posts: one("SELECT COUNT(*) FROM entries WHERE of IS NULL AND created_at >= ? AND created_at < ?", start, end),
+        cards: one("SELECT COUNT(*) FROM entries WHERE status = 'ready' AND created_at >= ? AND created_at < ?", start, end),
+        saved: one("SELECT COUNT(*) FROM entries WHERE decision = 'saved' AND decided_at >= ? AND decided_at < ?", start, end),
+        drawings: one("SELECT COUNT(*) FROM images WHERE status = 'done' AND made >= ? AND made < ?", start, end) });
+    }
+    return { posts: one("SELECT COUNT(*) FROM entries WHERE of IS NULL"), cards, saved, discarded,
+      undecided: one("SELECT COUNT(*) FROM entries WHERE status = 'ready' AND decision IS NULL"),
+      published: one("SELECT COUNT(*) FROM entries WHERE published IS NOT NULL AND decision = 'saved'"),
+      keepRate: saved + discarded ? Math.round((100 * saved) / (saved + discarded)) + "%" : "n/a",
+      avgRead: reads.length ? (reads.reduce((a, b) => a + b, 0) / reads.length).toFixed(1) + " / 10" : "n/a", drawings, versions, days };
+  }
+
   list() {
     const rows = this.sql
-      .exec(`SELECT key, text, created_at, of, status, haiku, brief, version, decision, error, take, take_status
+      .exec(`SELECT key, text, created_at, of, status, haiku, brief, version, decision, error, take, take_status, published
              FROM entries ORDER BY created_at DESC, key DESC`)
       .toArray();
     const pics = {};

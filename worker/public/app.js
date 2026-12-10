@@ -7,7 +7,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 37"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 38"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -38,7 +38,7 @@ $("logout").addEventListener("click", async () => { await fetch("/api/logout", {
 async function load() {
   try {
     const s = await api("/api/state");
-    entries = s.entries; settings = s.settings; live = s.live || ""; models = s.models || {};
+    entries = s.entries; settings = s.settings; look(settings.look); live = s.live || ""; models = s.models || {};
     $("status").hidden = true; $("lock").hidden = true; $("app").hidden = false;
     render();
     const busy = entries.some((e) => e.status === "pending" || e.take_status === "pending" || Object.values(e.images || {}).includes("pending"));
@@ -229,7 +229,7 @@ function showInk(key, id) {
 function fit() {
   for (const el of document.querySelectorAll(".fc .txt .poem")) {
     el.style.fontSize = "";
-    for (let px = 19; el.scrollWidth > el.clientWidth + 1 && px >= 15; px--) el.style.fontSize = px + "px";
+    for (let px = parseFloat(getComputedStyle(el).fontSize) - 1; el.scrollWidth > el.clientWidth + 1 && px >= 15; px--) el.style.fontSize = px + "px";
   }
 }
 document.fonts?.ready.then(fit);
@@ -259,7 +259,7 @@ function slide(e) {
   const face = settings.drawings
     ? `<div class="fc" role="button" tabindex="0" data-act="flip" aria-pressed="${flipped.has(e.key)}" aria-label="Turn the card over"><div class="in"><div class="f">${poem(e)}</div><div class="b">${art(e)}</div></div></div>`
     : `<div class="fc"><div class="in"><div class="f">${poem(e)}</div></div></div>`;
-  const acts = e.decision === "saved" ? '<span class="badge">Kept</span>'
+  const acts = e.decision === "saved" ? `<span class="acts"><span class="badge">Kept</span><button class="${e.published ? "keep" : ""}" data-act="publish" aria-pressed="${!!e.published}">${e.published ? "Published" : "Publish"}</button></span>`
     : e.decision ? "" : '<span class="acts"><button data-act="discarded">Discard</button><button class="keep" data-act="saved">Save</button></span>';
   const tag = e.version ? `<span class="vtag">${esc(e.version.split(",")[0])}</span>` : "";
   return `<div class="slide" data-k="${k}">${face}<div class="sub"><p class="hint">${tag}${settings.drawings ? (flipped.has(e.key) && e.images?.[settings.style || "penwash"] === "done" ? '<button class="turn" data-act="redraw">Redraw</button>' : "Tap to flip") : ""}</p>${acts}</div></div>`;
@@ -344,6 +344,7 @@ document.body.addEventListener("click", async (ev) => {
     else if (a === "draw") await api(`/api/entries/${k}/draw`, {});
     else if (a === "redraw") await api(`/api/entries/${k}/redraw`, {});
     else if (a === "retry") await api(`/api/entries/${k}/retry`, {});
+    else if (a === "publish") await api(`/api/entries/${k}/publish`, { on: b.getAttribute("aria-pressed") !== "true" });
     else await api(`/api/entries/${k}/decision`, { decision: a });
     if (a === "discarded") showUndo(k);
     await load();
@@ -421,15 +422,13 @@ $("dockTab").addEventListener("click", () => { dock(true); $("dockX").focus(); }
 $("dockX").addEventListener("click", () => { dock(false); $("dockTab").focus(); });
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("dock").hidden) { dock(false); $("dockTab").focus(); } });
 try { if (localStorage.getItem("hj-dock")) dock(true); } catch (x) {}
-// Title font, remembered on this device: the hand or Helvetica.
-function titles(t) {
-  document.documentElement.dataset.title = t;
-  for (const b of document.querySelectorAll("#titles button")) b.setAttribute("aria-pressed", b.dataset.t === t);
-  try { localStorage.setItem("hj-title", t); } catch (x) {}
+// The look comes from /admin (title font, sizes, background, corners, shadow).
+function look(l) {
+  if (!l) return;
+  const r = document.documentElement;
+  r.dataset.title = l.title;
+  for (const [k, v] of [["--bg", l.bg], ["--tsize", l.titleSize + "px"], ["--psize", l.poemSize + "px"], ["--pweight", l.poemWeight], ["--radius", l.radius + "px"], ["--shadow", l.shadow / 100]]) r.style.setProperty(k, v);
 }
-$("titles").addEventListener("click", (ev) => { const b = ev.target.closest("button[data-t]"); if (b) titles(b.dataset.t); });
-let savedTitle = "hand"; try { savedTitle = localStorage.getItem("hj-title") || "hand"; } catch (x) {}
-titles(savedTitle);
 $("artOff").addEventListener("click", () => setArt(false));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 load();
