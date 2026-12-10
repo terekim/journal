@@ -30,3 +30,6 @@ coloring-book watercolor, isolated on white). Both cropped, corrected to white, 
 Later still on 2026-12-10, "Pen" uses chatgpt-teacup.jpg (made by Terence with ChatGPT from the same style description,
 "extremely loose, rough" version, subject: a forgotten cup of tea going cold) plus gemini-shoes-line.jpg.
 gemini-shoes-color.jpg is kept, unused, as too tidy.
+
+Then "Pen" uses chatgpt-teacup.jpg and chatgpt-dog.jpg (Terence, ChatGPT, same description with "color only describes
+the subject's own colors"; subject: a scruffy little dog asleep on a rug). The Gemini shoes are kept, unused.

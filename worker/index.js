@@ -58,7 +58,7 @@ const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const STYLES = {
   ink: "minimal sumi-e ink brush drawing, black ink on plain white paper, no background color, simple confident brush strokes, lots of empty white space, quiet, no text, no color, no signature",
   // Pen and wash, drawn by FLUX.2 [klein] from a reference Terence made with Gemini (worker/public/refs/SOURCES.md).
-  penwash: "a quick, loose, whimsical pen and ink sketch with a few splashes of transparent watercolor wash, in the spirit of the reference drawings: very few lines, fast, wobbly and scratchy, crooked simplified shapes with a little playful exaggeration, not realistic, not accurate, outlines only, no hatching, no cross-hatching, no shading lines, deliberately unfinished, as if dashed off in under a minute, a few loose pale blobs of color that spill past the lines, warm, playful and a little mischievous, the subject small with most of the plain white paper left empty, no background color, no text, no letters, no signature. Draw only the scene below, not the teacup or the shoes in the references:",
+  penwash: "a quick, loose, whimsical pen and ink sketch with a few splashes of transparent watercolor wash, in the spirit of the reference drawings: very few lines, fast, wobbly and scratchy, crooked simplified shapes with a little playful exaggeration, not realistic, not accurate, outlines only, no hatching, no cross-hatching, no shading lines, deliberately unfinished, as if dashed off in under a minute, a few loose pale blobs of color that spill past the lines, warm, playful and a little mischievous, the subject small with most of the plain white paper left empty, no background color, no text, no letters, no signature. Draw only the scene below, not the teacup or the dog in the references:",
   brush: "bold black brush ink drawing, thick expressive dry brush strokes, few simple shapes, flat black ink on plain white paper, no background color, modern hand drawn editorial illustration, lots of empty space, no color, no text, no letters, no signature",
   // Line is drawn by FLUX.2 [klein] with two public domain Caldecott drawings as references (worker/public/refs).
   line: "a loose lively pen and ink line drawing in the style of the reference drawings: quick confident nib lines, a little scratchy, light and playful, black ink line only, no shading washes, the subject small with most of the plain white paper left empty, no background color, no color, no text, no letters, no signature. Draw only this, not the people or animals in the references:",
@@ -68,7 +68,7 @@ const REF_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"; // 4B: about 115 neur
 // Styles drawn from reference drawings, all public domain; see worker/public/refs/SOURCES.md.
 const REFS = {
   line: ["/refs/caldecott-42954.jpg", "/refs/caldecott-66608.jpg"],
-  penwash: ["/refs/chatgpt-teacup.jpg", "/refs/gemini-shoes-line.jpg"],
+  penwash: ["/refs/chatgpt-teacup.jpg", "/refs/chatgpt-dog.jpg"],
 };
 // The old FLUX.1 "pen" drawings stay stored, but "pen" now means the new pen and wash.
 // Line and Ink are retired from the picker (they looked too old); their drawings stay stored.
