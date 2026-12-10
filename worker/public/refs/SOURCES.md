@@ -42,3 +42,5 @@ so the model learns how to draw hands, which the scene prompt asks for.
 Later on 2026-12-10, the teacup was being copied into drawings (Missing Mom came out as salt shaken into that exact teacup).
 "Pen" now sends the four ChatGPT drawings as one 510px sheet, chatgpt-sheet.jpg (2 by 2, each shrunk to a quarter), and the
 prompt no longer names their subjects, since naming them pulled them in.
+
+doodle-sheet.jpg (2026-12-10): four black ink doodles the user made in ChatGPT from their own style description (no artist named): a sleeping dog on a rug, a person hunched over a phone, shoes kicked off by a door, a drooping potted plant. Replaces the watercolor sheet for Pen, because the user wants doodles only.
