@@ -33,3 +33,6 @@ gemini-shoes-color.jpg is kept, unused, as too tidy.
 
 Then "Pen" uses chatgpt-teacup.jpg and chatgpt-dog.jpg (Terence, ChatGPT, same description with "color only describes
 the subject's own colors"; subject: a scruffy little dog asleep on a rug). The Gemini shoes are kept, unused.
+
+Then chatgpt-umbrella.jpg was added as a third Pen reference (Terence, ChatGPT, same description; subject: an
+umbrella). One main color plus one small accent, the loosest line so far. The teacup on books was skipped (three colors, books).
