@@ -1,4 +1,4 @@
-// Haiku Journal on Cloudflare: one passphrase lock, one Durable Object that keeps the
+// Small Truths (formerly Haiku Journal) on Cloudflare: one passphrase lock, one Durable Object that keeps the
 // entries in SQLite and writes cards in the background (alarm), and Workers AI for the
 // drawing on the card back. The poem comes from src/lib/word-poem.ts (crisis check, then the poet).
 import { DurableObject } from "cloudflare:workers";
