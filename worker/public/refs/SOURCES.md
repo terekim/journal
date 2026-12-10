@@ -26,3 +26,7 @@ coloring-book watercolor, isolated on white). Both cropped, corrected to white, 
 
 - gemini-shoes-line.jpg: the shaky, doubled line and simple shapes.
 - gemini-shoes-color.jpg: the clear blue and red coloring-book washes.
+
+Later still on 2026-12-10, "Pen" uses chatgpt-teacup.jpg (made by Terence with ChatGPT from the same style description,
+"extremely loose, rough" version, subject: a forgotten cup of tea going cold) plus gemini-shoes-line.jpg.
+gemini-shoes-color.jpg is kept, unused, as too tidy.
