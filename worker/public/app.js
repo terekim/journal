@@ -6,7 +6,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 34"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 35"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -99,9 +99,9 @@ const art = (e) => {
 };
 // ---- Handwriting: the phone writes each poem in the chosen hand with PenGPT, in a Web Worker (pen/pen.js).
 // Claude reads the ink back; a line that does not read as written is rewritten, up to three more times.
-const HANDS = { "ltuq2": "B", "bpa4c": "E", "zxy14": "G", "zbrbu": "D", "7nrsp": "F", "az930": "H", "dbsuf": "I", "qmlj6": "J", "nr51e": "P9", "8awhy": "P10", "zvqld": "P12", "4ppo4": "P23", "03u1m": "P8", "f896o": "P1", "bwoys": "P5", "9p14v": "P21", "acuwi": "P22" }; // the finalists B, E and G first, then every other hand Terence looked at
+const HANDS = { "zxy14": "G", "az930": "H", "dbsuf": "I", "8awhy": "P10", "9p14v": "P21", "acuwi": "P22", "ltuq2": "B", "bpa4c": "E", "zbrbu": "D", "7nrsp": "F", "qmlj6": "J", "nr51e": "P9", "zvqld": "P12", "4ppo4": "P23", "03u1m": "P8", "f896o": "P1", "bwoys": "P5" }; // G is the default and the brand hand (Terence, 2026-12-10); then the shortlist, then the rest
 const INK_WEIGHT = 1.2, TRIES = 4;
-const hand = () => (HANDS[settings.hand] ? settings.hand : "ltuq2");
+const hand = () => (HANDS[settings.hand] ? settings.hand : "zxy14");
 const inks = new Map(), inkBusy = new Set(), inkFailed = new Set(), seen = new Set();
 let pen = null, penBroken = false, penJobs = 0;
 // Nothing may wait forever: a step that hangs gives up, and the card shows the typed poem instead of staying blurred.

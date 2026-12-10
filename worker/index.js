@@ -112,8 +112,8 @@ async function readPoem(env, haiku) {
 
 // ---- Handwriting. The phone writes each poem with PenGPT (worker/public/pen); Claude reads the ink back so a slip,
 // like "Im" for "I'm", gets that line rewritten. DRAFT read prompt by Claude, not Terence's tested text. ----
-// B (the default), E and G, picked by Terence on 2026-12-10, then the other hands Terence looked at.
-const HANDS = ["ltuq2", "bpa4c", "zxy14", "zbrbu", "7nrsp", "az930", "dbsuf", "qmlj6", "nr51e", "8awhy", "zvqld", "4ppo4", "03u1m", "f896o", "bwoys", "9p14v", "acuwi"];
+// G is the default and the brand hand (Terence, 2026-12-10); then the shortlist H, I, P10, P21, P22; then the rest.
+const HANDS = ["zxy14", "az930", "dbsuf", "8awhy", "9p14v", "acuwi", "ltuq2", "bpa4c", "zbrbu", "7nrsp", "qmlj6", "nr51e", "zvqld", "4ppo4", "03u1m", "f896o", "bwoys"];
 const handOf = (h) => (HANDS.includes(h) ? h : HANDS[0]);
 const READ_INK_PROMPT = "Transcribe this handwriting exactly as written, line by line, letter by letter, including capitals and punctuation. Do not correct or guess. Reply with the transcription only, one line for each handwritten line.";
 
