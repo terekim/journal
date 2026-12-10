@@ -19,3 +19,10 @@ From 2026-12-10, "Pen" uses one reference instead of the Rowlandson and Daumier 
 - gemini-shoes.jpg: made by Terence with Google Gemini from a style description that names no artist
   ("a quick, loose pen and ink sketch with splashes of watercolor ... Subject: running shoes waiting by a door, laces untied").
   Cropped, corrected to a white background, and shrunk under 512px.
+
+Later on 2026-12-10, "Pen" uses two newer Gemini sketches by Terence (gemini-shoes.jpg kept, unused), made from a fuller
+style description that names no artist (1990s British picture book look: scratchy reed pen, shaky hurried line,
+coloring-book watercolor, isolated on white). Both cropped, corrected to white, shrunk under 512px.
+
+- gemini-shoes-line.jpg: the shaky, doubled line and simple shapes.
+- gemini-shoes-color.jpg: the clear blue and red coloring-book washes.
