@@ -38,3 +38,7 @@ Then chatgpt-umbrella.jpg was added as a third Pen reference (Terence, ChatGPT, 
 umbrella). One main color plus one small accent, the loosest line so far. The teacup on books was skipped (three colors, books).
 Then chatgpt-hand.jpg (Terence, ChatGPT, same description; subject: a hand) filled the fourth and last slot,
 so the model learns how to draw hands, which the scene prompt asks for.
+
+Later on 2026-12-10, the teacup was being copied into drawings (Missing Mom came out as salt shaken into that exact teacup).
+"Pen" now sends the four ChatGPT drawings as one 510px sheet, chatgpt-sheet.jpg (2 by 2, each shrunk to a quarter), and the
+prompt no longer names their subjects, since naming them pulled them in.
