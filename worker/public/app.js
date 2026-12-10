@@ -6,7 +6,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 31"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 32"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -91,12 +91,15 @@ const art = (e) => {
     return `<img class="art reveal${seen.has(src) ? "" : " hide"}" src="${whitened.get(src) || src}" data-src="${src}" alt="A drawing of the poem">`;
   }
   if (s === "pending") return `<p class="wait"><span><span class="dot"></span>Drawing…</span></p>`;
-  if (s === "failed") return `<p class="wait"><span>The drawing did not come out.${e.image_err?.[st] ? `<br><small class="err">${esc(e.image_err[st])}</small>` : ""}<br><button class="turn" data-act="draw">Try again</button></span></p>`;
+  // 4006 is Cloudflare saying the account's free 10,000 neurons for today are spent; they come back at midnight UTC.
+  const reset = new Date(new Date().setUTCHours(24, 0, 0, 0)).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const why = /^4006\b/.test(e.image_err?.[st] || "") ? `<br>Cloudflare's free drawing allowance for today is used up. It comes back at ${esc(reset)} your time.` : "";
+  if (s === "failed") return `<p class="wait"><span>The drawing did not come out.${why}${e.image_err?.[st] ? `<br><small class="err">${esc(e.image_err[st])}</small>` : ""}<br><button class="turn" data-act="draw">Try again</button></span></p>`;
   return `<p class="wait"><span>No ${esc(STYLE_NAMES[st].toLowerCase())} drawing yet.<br><button class="turn" data-act="draw">Draw it in this style</button></span></p>`;
 };
 // ---- Handwriting: the phone writes each poem in the chosen hand with PenGPT, in a Web Worker (pen/pen.js).
 // Claude reads the ink back; a line that does not read as written is rewritten, up to three more times.
-const HANDS = { ltuq2: "B", bpa4c: "E", zxy14: "G" };
+const HANDS = { "ltuq2": "B", "bpa4c": "E", "zxy14": "G", "zbrbu": "D", "7nrsp": "F", "az930": "H", "dbsuf": "I", "qmlj6": "J", "nr51e": "P9", "8awhy": "P10", "zvqld": "P12", "4ppo4": "P23", "03u1m": "P8", "f896o": "P1", "bwoys": "P5", "9p14v": "P21", "acuwi": "P22" }; // the finalists B, E and G first, then every other hand Terence looked at
 const INK_WEIGHT = 1.2, TRIES = 4;
 const hand = () => (HANDS[settings.hand] ? settings.hand : "ltuq2");
 const inks = new Map(), inkBusy = new Set(), seen = new Set();
@@ -261,7 +264,7 @@ function render() {
   if (watcher) { watcher.disconnect(); for (const el of document.querySelectorAll(".slide[data-k]")) if (entries.find((x) => x.key === el.dataset.k && x.status === "ready")) watcher.observe(el); }
   else entries.filter((x) => x.status === "ready" && x.decision !== "discarded").forEach(wantInk);
   sharpen();
-  document.querySelectorAll("#hands button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.hand === hand()));
+  $("hands").value = hand();
   $("artOn").setAttribute("aria-pressed", settings.drawings);
   document.querySelectorAll("#styles button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.style === (settings.style || "penwash")));
   $("styles").hidden = !settings.drawings || !posts.length;
@@ -357,11 +360,9 @@ $("styles").addEventListener("click", async (ev) => {
   settings.style = b.dataset.style; render();
   try { await api("/api/settings", { style: b.dataset.style }); } catch (x) {}
 });
-$("hands").addEventListener("click", async (ev) => {
-  const b = ev.target.closest("button[data-hand]");
-  if (!b) return;
-  settings.hand = b.dataset.hand; render();
-  try { await api("/api/settings", { hand: b.dataset.hand }); } catch (x) {}
+$("hands").addEventListener("change", async (ev) => {
+  settings.hand = ev.target.value; render();
+  try { await api("/api/settings", { hand: ev.target.value }); } catch (x) {}
 });
 const setArt = async (on) => { settings.drawings = on; render(); try { await api("/api/settings", { drawings: on }); await load(); } catch (x) {} };
 $("artOn").addEventListener("click", () => setArt(true));
