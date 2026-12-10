@@ -57,7 +57,7 @@ const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 // One drawing per card per style, so the same poem can be seen in each. "ink" is the original look.
 const STYLES = {
   ink: "minimal sumi-e ink brush drawing, black ink on plain white paper, no background color, simple confident brush strokes, lots of empty white space, quiet, no text, no color, no signature",
-  // Pen and wash, drawn by FLUX.2 [klein] from public domain Rowlandson, Daumier and Caldecott references (worker/public/refs).
+  // Pen and wash, drawn by FLUX.2 [klein] from a reference Terence made with Gemini (worker/public/refs/SOURCES.md).
   penwash: "a quick, loose, whimsical pen and ink sketch with a few splashes of transparent watercolor wash, in the spirit of the reference drawings: very few lines, fast, wobbly and scratchy, crooked simplified shapes with a little playful exaggeration, not realistic, not accurate, outlines only, no hatching, no cross-hatching, no shading lines, deliberately unfinished, as if dashed off in under a minute, a few loose pale blobs of color that spill past the lines, warm, playful and a little mischievous, the subject small with most of the plain white paper left empty, no background color, no text, no letters, no signature. Draw only this, not the people, horses or places in the references:",
   brush: "bold black brush ink drawing, thick expressive dry brush strokes, few simple shapes, flat black ink on plain white paper, no background color, modern hand drawn editorial illustration, lots of empty space, no color, no text, no letters, no signature",
   // Line is drawn by FLUX.2 [klein] with two public domain Caldecott drawings as references (worker/public/refs).
@@ -68,7 +68,7 @@ const REF_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"; // 4B: about 115 neur
 // Styles drawn from reference drawings, all public domain; see worker/public/refs/SOURCES.md.
 const REFS = {
   line: ["/refs/caldecott-42954.jpg", "/refs/caldecott-66608.jpg"],
-  penwash: ["/refs/rowlandson-363980.jpg", "/refs/daumier-334348.jpg"],
+  penwash: ["/refs/gemini-shoes.jpg"],
 };
 // The old FLUX.1 "pen" drawings stay stored, but "pen" now means the new pen and wash.
 const styleOf = (s) => (s === "pen" ? "penwash" : s in STYLES ? s : "ink");

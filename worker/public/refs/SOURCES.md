@@ -13,3 +13,9 @@ For "Pen" (pen and wash). caldecott-42954.jpg was also used for Pen until 2026-1
   Cropped to remove the signature. The Metropolitan Museum of Art, https://www.metmuseum.org/art/collection/search/363980 (Open Access, public domain).
 - daumier-334348.jpg: Honoré Daumier (1808 to 1879), "Sheet of Studies with a Dancer", black chalk, pen and black ink, gray wash.
   Cropped to the dancer. The Metropolitan Museum of Art, https://www.metmuseum.org/art/collection/search/334348 (Open Access, public domain).
+
+From 2026-12-10, "Pen" uses one reference instead of the Rowlandson and Daumier drawings (kept here, unused):
+
+- gemini-shoes.jpg: made by Terence with Google Gemini from a style description that names no artist
+  ("a quick, loose pen and ink sketch with splashes of watercolor ... Subject: running shoes waiting by a door, laces untied").
+  Cropped, corrected to a white background, and shrunk under 512px.
