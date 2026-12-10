@@ -6,7 +6,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 33"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 34"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -299,7 +299,7 @@ function render() {
   $("hands").value = hand();
   $("artOn").setAttribute("aria-pressed", settings.drawings);
   document.querySelectorAll("#styles button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.style === (settings.style || "penwash")));
-  $("styles").hidden = !settings.drawings || !posts.length;
+  $("styleRow").hidden = !settings.drawings;
   $("artOff").setAttribute("aria-pressed", !settings.drawings);
   $("ver").textContent = `Live poet: ${live || "unknown"}. ${PAGE}.`;
   $("cfg").textContent = [PAGE, live || "poet ?", "hand " + HANDS[hand()], settings.drawings ? models[settings.style || "penwash"] : "text only"].filter(Boolean).join(" · ");
@@ -398,6 +398,15 @@ $("hands").addEventListener("change", async (ev) => {
 });
 const setArt = async (on) => { settings.drawings = on; render(); try { await api("/api/settings", { drawings: on }); await load(); } catch (x) {} };
 $("artOn").addEventListener("click", () => setArt(true));
+// The settings panel: open or closed is remembered on this phone.
+function dock(open) {
+  $("dock").hidden = !open; $("dockTab").setAttribute("aria-expanded", open);
+  try { localStorage.setItem("hj-dock", open ? "1" : ""); } catch (x) {}
+}
+$("dockTab").addEventListener("click", () => { dock(true); $("dockX").focus(); });
+$("dockX").addEventListener("click", () => { dock(false); $("dockTab").focus(); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("dock").hidden) { dock(false); $("dockTab").focus(); } });
+try { if (localStorage.getItem("hj-dock")) dock(true); } catch (x) {}
 $("artOff").addEventListener("click", () => setArt(false));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 load();

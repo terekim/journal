@@ -46,7 +46,18 @@ button:disabled{opacity:.4;cursor:default}
 .right{display:flex;flex-direction:column;align-items:flex-end;gap:3px}.cfg{font-size:11px;color:var(--faint);background:var(--tile);border-radius:6px;padding:2px 7px;font-variant-numeric:tabular-nums}.cfg:empty{display:none}
 footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid var(--line);padding-top:16px}
 #lock{max-width:420px;margin:12vh auto 0}
-#hands{font:500 16px/1 var(--sans);color:var(--ink);background:var(--tile);border:0;border-radius:10px;min-height:44px;padding:0 14px;min-width:160px}
+/* Settings float on the left and follow the page: a small tab when closed, a panel when open. */
+.dock-tab{position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:9;min-height:52px;width:40px;padding:0;border-radius:0 14px 14px 0;background:rgba(29,29,31,.88);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;font:600 15px/1 var(--serif);box-shadow:0 4px 16px rgba(0,0,0,.16)}
+.dock-tab[aria-expanded=true]{display:none}
+.dock{position:fixed;left:10px;top:50%;transform:translateY(-50%);z-index:9;width:min(264px,calc(100vw - 20px));max-height:calc(100vh - 40px);overflow-y:auto;background:rgba(255,255,255,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:20px;padding:12px 16px 16px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 12px 36px rgba(0,0,0,.16)}
+.dock[hidden]{display:none}
+.dock-h{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:15px}
+.dock-x{min-height:40px;width:40px;padding:0;background:var(--tile);font-size:20px;line-height:1}
+.dock .dl{display:block;margin:14px 0 6px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}
+.dock .dn{margin:6px 0 0;font-size:12px;line-height:1.4;color:var(--faint)}
+.dock .seg{display:flex}.dock .seg button{flex:1 1 auto;padding:0 6px;min-width:0}
+#hands{width:100%;font:500 16px/1 var(--sans);color:var(--ink);background:var(--tile);border:0;border-radius:10px;min-height:44px;padding:0 12px}
+#styleRow[hidden]{display:none}
 
 /* Feed: posts newest first; each post is a row of cards you swipe sideways. */
 .bar{display:flex;justify-content:space-between;align-items:center;margin:0 0 26px}.bar[hidden]{display:none}
@@ -92,7 +103,7 @@ footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid va
 .vtag{display:inline-block;font-size:11px;font-weight:600;color:var(--faint);background:var(--tile);border-radius:6px;padding:2px 6px;margin-right:8px}
 .count2{color:var(--faint);font-size:12px;text-align:center;margin:4px 0 0}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:rgba(29,29,31,.92);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:#fff;border-radius:999px;padding:6px 6px 6px 20px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:10;font-size:15px;white-space:nowrap}
-.toast[hidden]{display:none}#styles[hidden]{display:none}#styles{display:flex;margin:-14px 0 26px}#styles button{flex:1 1 auto;padding:0 6px;min-width:0;font-size:14px}.err{display:block;font-size:11px;color:var(--faint);margin:6px 0;word-break:break-word}
+.toast[hidden]{display:none}#styles button{font-size:14px}.err{display:block;font-size:11px;color:var(--faint);margin:6px 0;word-break:break-word}
 .toast button{min-height:36px;padding:0 14px;background:transparent;color:#2997ff;font-weight:600}
 </style>
 
@@ -115,15 +126,23 @@ footer{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid va
       <button class="primary" id="sendBtn">Send</button>
     </section>
     <div class="bar" id="bar"><div class="seg" id="view"><button id="vAll" aria-pressed="true">All</button><button id="vKept" aria-pressed="false">Kept</button></div><button class="link" id="copyAll">Copy all</button></div>
-    <div class="seg" id="styles" aria-label="Drawing style"><button data-style="penwash">Pen</button><button data-style="brush">Brush</button><button data-style="watercolor">Watercolor</button></div>
     <div id="feed"></div>
     <div class="toast" id="toast" hidden role="status"><span>Card discarded.</span><button id="undo">Undo</button></div>
-    <section><h2>Handwriting</h2><p class="hint">The hand your poems are written in. Older cards are rewritten in it as you scroll to them, and Claude reads each one back (about 0.02¢ a card).</p><select id="hands" aria-label="Hand"><optgroup label="Finalists"><option value="ltuq2">Hand B</option><option value="bpa4c">Hand E</option><option value="zxy14">Hand G</option></optgroup><optgroup label="Also tried"><option value="zbrbu">Hand D</option><option value="7nrsp">Hand F</option><option value="az930">Hand H</option><option value="dbsuf">Hand I</option><option value="qmlj6">Hand J</option><option value="nr51e">Hand P9</option><option value="8awhy">Hand P10</option><option value="zvqld">Hand P12</option><option value="4ppo4">Hand P23</option><option value="03u1m">Hand P8</option><option value="f896o">Hand P1</option><option value="bwoys">Hand P5</option><option value="9p14v">Hand P21</option><option value="acuwi">Hand P22</option></optgroup></select></section>
-    <section><h2>Drawings</h2><p class="hint">Show the haiku first, with its drawing on the back, or keep it text only. Pick a drawing style above your cards; tap Draw on an older card to see it in that style too.</p><div class="seg"><button id="artOn" aria-pressed="true">Drawing</button><button id="artOff" aria-pressed="false">Text only</button></div></section>
+    <button class="dock-tab" id="dockTab" aria-expanded="false" aria-controls="dock" aria-label="Show settings">Aa</button>
+    <aside class="dock" id="dock" hidden aria-label="Settings">
+      <div class="dock-h"><span>Settings</span><button class="dock-x" id="dockX" aria-label="Hide settings">×</button></div>
+      <label class="dl" for="hands">Hand</label>
+      <select id="hands" aria-label="Hand"><optgroup label="Finalists"><option value="ltuq2">Hand B</option><option value="bpa4c">Hand E</option><option value="zxy14">Hand G</option></optgroup><optgroup label="Also tried"><option value="zbrbu">Hand D</option><option value="7nrsp">Hand F</option><option value="az930">Hand H</option><option value="dbsuf">Hand I</option><option value="qmlj6">Hand J</option><option value="nr51e">Hand P9</option><option value="8awhy">Hand P10</option><option value="zvqld">Hand P12</option><option value="4ppo4">Hand P23</option><option value="03u1m">Hand P8</option><option value="f896o">Hand P1</option><option value="bwoys">Hand P5</option><option value="9p14v">Hand P21</option><option value="acuwi">Hand P22</option></optgroup></select>
+      <p class="dn">Cards switch as you scroll to them. Claude reads each back, about 0.02¢ a card.</p>
+      <p class="dl">Back of the card</p>
+      <div class="seg"><button id="artOn" aria-pressed="true">Drawing</button><button id="artOff" aria-pressed="false">Text only</button></div>
+      <div id="styleRow"><p class="dl">Drawing style</p>
+      <div class="seg" id="styles" aria-label="Drawing style"><button data-style="penwash">Pen</button><button data-style="brush">Brush</button><button data-style="watercolor">Watercolor</button></div></div>
+    </aside>
     <footer><p>Private to you: your words live in your own Cloudflare account, behind your passphrase. Claude writes each poem; the handwriting is PenGPT (Apache 2.0, github.com/greydanus/pengpt), written on this device; Cloudflare draws the picture. <span id="ver"></span> <button class="link" id="logout">Lock</button></p></footer>
   </div>
   <div id="status" class="msg">Opening your journal…</div>
 </div>
-<script src="app.js?v=33"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>
