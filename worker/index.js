@@ -258,15 +258,18 @@ export class Journal extends DurableObject {
     const pics = {};
     const made = {};
     const errs = {};
-    const inks = {};
-    for (const i of this.sql.exec("SELECT key, hand FROM inks").toArray()) (inks[i.key] ??= []).push(i.hand);
+    const inks = {}, unchecked = {};
+    for (const i of this.sql.exec("SELECT key, hand, tries FROM inks").toArray()) {
+      (inks[i.key] ??= []).push(i.hand);
+      if (!i.tries) (unchecked[i.key] ??= []).push(i.hand); // shown, but Claude has not read it back yet
+    }
     for (const i of this.sql.exec("SELECT key, style, status, made, error FROM images").toArray()) {
       (pics[i.key] ??= {})[i.style] = i.status;
       if (i.status === "failed" && i.error) (errs[i.key] ??= {})[i.style] = i.error;
       (made[i.key] ??= {})[i.style] = i.made || 0;
     }
     return rows.map((r) => ({ ...r, brief: r.brief ? JSON.parse(r.brief) : null, take: r.take ? JSON.parse(r.take) : null,
-      images: pics[r.key] || {}, image_v: made[r.key] || {}, image_err: errs[r.key] || {}, inks: inks[r.key] || [] }));
+      images: pics[r.key] || {}, image_v: made[r.key] || {}, image_err: errs[r.key] || {}, inks: inks[r.key] || [], inks_unchecked: unchecked[r.key] || [] }));
   }
 
   queueDrawing(key) {

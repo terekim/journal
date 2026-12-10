@@ -6,7 +6,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 32"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 33"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -102,18 +102,34 @@ const art = (e) => {
 const HANDS = { "ltuq2": "B", "bpa4c": "E", "zxy14": "G", "zbrbu": "D", "7nrsp": "F", "az930": "H", "dbsuf": "I", "qmlj6": "J", "nr51e": "P9", "8awhy": "P10", "zvqld": "P12", "4ppo4": "P23", "03u1m": "P8", "f896o": "P1", "bwoys": "P5", "9p14v": "P21", "acuwi": "P22" }; // the finalists B, E and G first, then every other hand Terence looked at
 const INK_WEIGHT = 1.2, TRIES = 4;
 const hand = () => (HANDS[settings.hand] ? settings.hand : "ltuq2");
-const inks = new Map(), inkBusy = new Set(), seen = new Set();
-let pen = null, penBroken = false, penJobs = 0, inkQueue = Promise.resolve();
+const inks = new Map(), inkBusy = new Set(), inkFailed = new Set(), seen = new Set();
+let pen = null, penBroken = false, penJobs = 0;
+// Nothing may wait forever: a step that hangs gives up, and the card shows the typed poem instead of staying blurred.
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timed out")), ms))]);
 function penWrite(text, writer, temperature, seed) {
   if (!pen) {
-    pen = new Worker("pen/pen.js?v=1", { type: "module" });
-    pen.waiting = new Map();
-    pen.onmessage = ({ data: m }) => { const w = pen.waiting.get(m.id); pen.waiting.delete(m.id); if (m.error) { penBroken = true; w.no(new Error(m.error)); } else w.ok(m); };
-    pen.onerror = () => { penBroken = true; for (const w of pen.waiting.values()) w.no(new Error("pen failed")); };
+    const w = pen = new Worker("pen/pen.js?v=1", { type: "module" });
+    w.waiting = new Map();
+    w.onmessage = ({ data: m }) => { const j = w.waiting.get(m.id); w.waiting.delete(m.id); if (j) m.error ? j.no(new Error(m.error)) : j.ok(m); };
+    w.onerror = () => { penBroken = true; for (const j of w.waiting.values()) j.no(new Error("pen failed")); w.waiting.clear(); };
   }
-  const id = ++penJobs;
-  return new Promise((ok, no) => { pen.waiting.set(id, { ok, no }); pen.postMessage({ id, text, writer, temperature, seed }); });
+  const w = pen, id = ++penJobs;
+  // The first line waits for the model to download (5.8 MB, once), so it gets longer.
+  return within(new Promise((ok, no) => { w.waiting.set(id, { ok, no }); w.postMessage({ id, text, writer, temperature, seed }); }), w.ready ? 30000 : 120000)
+    .then((m) => { w.ready = true; return m; })
+    .catch((x) => { if (pen === w) { w.terminate(); pen = null; } throw x; }); // a stuck pen is replaced by a fresh one
 }
+// Two queues, one job at a time: first writings come before read-backs, so every card gets its ink quickly
+// and the slower checking and rewriting happens after.
+const fastJobs = [], slowJobs = [];
+let pumping = false;
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  while (fastJobs.length || slowJobs.length) { try { await (fastJobs.length ? fastJobs : slowJobs).shift()(); } catch (x) {} }
+  pumping = false;
+}
+const enqueue = (job, fast) => new Promise((ok, no) => { (fast ? fastJobs : slowJobs).push(() => job().then(ok, no)); pump(); });
 // Lay the lines out 0.8 apart and turn them into one SVG path, 100 units to a pen unit.
 function compose(lines) {
   const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
@@ -161,7 +177,7 @@ async function writeInk(e, writer) {
     for (const i of todo) fresh[i] = await penWrite(lines[i], writer, attempt ? 0.25 : 0, attempt);
     tries++;
     let read = null;
-    try { read = (await api(`/api/entries/${e.key}/readink`, { png: inkPng(compose(lines.map((_, i) => fresh[i] || best[i].line))) })).text; } catch (x) {}
+    try { read = (await within(api(`/api/entries/${e.key}/readink`, { png: inkPng(compose(lines.map((_, i) => fresh[i] || best[i].line))) }), 30000)).text; } catch (x) {}
     const got = read == null ? null : read.split("\n").map(plain).filter(Boolean);
     for (const i of todo) {
       const score = got && got.length === lines.length ? likeness(plain(lines[i]), got[i]) : 0;
@@ -173,16 +189,32 @@ async function writeInk(e, writer) {
   await api(`/api/entries/${e.key}/ink`, { hand: writer, ...ink, tries, ok: best.every((b) => b.score === 1) }).catch(() => {});
   return ink;
 }
-// Make sure the card has its ink in the chosen hand: fetch it if it was written before, else write it (one at a time).
+// The first writing (no retries), shown and saved at once; the read-back and any rewrites come later in verify().
+async function firstInk(e, writer) {
+  if (writer !== hand() || penBroken) throw new Error("skipped"); // the hand changed while this waited its turn
+  const lines = e.haiku.split("\n").map((t) => t.trim()).filter(Boolean), out = [];
+  for (const t of lines) out.push(await penWrite(t, writer, 0, 0));
+  const ink = compose(out);
+  api(`/api/entries/${e.key}/ink`, { hand: writer, ...ink, tries: 0, ok: false }).catch(() => {});
+  return ink;
+}
+// Claude reads the ink back and bad lines are rewritten. The first writing is made again the same way (it is the same every time).
+async function verify(e, writer, id) {
+  const ink = await writeInk(e, writer);
+  if (inks.get(id)?.d !== ink.d) { inks.set(id, ink); showInk(e.key, id); }
+}
+// Make sure the card has its ink in the chosen hand: fetch it if it was written before, else write it.
 function wantInk(e) {
   const writer = hand(), id = `${e.key}/${writer}`;
-  if (penBroken || inks.has(id) || inkBusy.has(id) || !e.haiku) return;
+  if (penBroken || inks.has(id) || inkBusy.has(id) || inkFailed.has(id) || !e.haiku) return;
   inkBusy.add(id);
-  const got = (e.inks || []).includes(writer)
-    ? api(`/api/ink/${e.key}/${writer}`)
-    : (inkQueue = inkQueue.then(() => writeInk(e, writer), () => writeInk(e, writer)));
-  got.then((ink) => { inks.set(id, ink); showInk(e.key, id); })
-    .catch(() => { if (penBroken) render(); })
+  const stored = (e.inks || []).includes(writer), checked = stored && !(e.inks_unchecked || []).includes(writer);
+  const got = stored ? within(api(`/api/ink/${e.key}/${writer}`), 30000) : enqueue(() => firstInk(e, writer), true);
+  got.then((ink) => {
+    inks.set(id, ink); showInk(e.key, id);
+    if (!checked) enqueue(() => (writer === hand() ? verify(e, writer, id) : Promise.resolve()), false).catch(() => {});
+  })
+    .catch((x) => { if (x.message !== "skipped") { inkFailed.add(id); render(); } else if (penBroken) render(); })
     .finally(() => inkBusy.delete(id));
 }
 const inkSvg = (id, label) => { const k = inks.get(id); return `<svg class="ink reveal${seen.has(id) ? "" : " hide"}" data-ink="${esc(id)}" viewBox="${esc(k.vb)}" role="img" aria-label="${esc(label)}"><path d="${esc(k.d)}" stroke-width="${(INK_WEIGHT * 100 / 72).toFixed(2)}"/></svg>`; };
@@ -204,7 +236,7 @@ const watcher = "IntersectionObserver" in window ? new IntersectionObserver((es)
 const poem = (e) => {
   const id = `${e.key}/${hand()}`;
   if (inks.has(id)) return `<div class="txt">${inkSvg(id, e.haiku)}</div>`;
-  return `<div class="txt"><p class="poem${penBroken ? "" : " ghost"}">${esc(e.haiku)}</p></div>`;
+  return `<div class="txt"><p class="poem${penBroken || inkFailed.has(id) ? "" : " ghost"}">${esc(e.haiku)}</p></div>`;
 };
 
 function slide(e) {
