@@ -71,7 +71,9 @@ const REFS = {
   penwash: ["/refs/gemini-shoes.jpg"],
 };
 // The old FLUX.1 "pen" drawings stay stored, but "pen" now means the new pen and wash.
-const styleOf = (s) => (s === "pen" ? "penwash" : s in STYLES ? s : "ink");
+// Line and Ink are retired from the picker (they looked too old); their drawings stay stored.
+const PICKABLE = ["penwash", "brush", "watercolor"];
+const styleOf = (s) => (s === "pen" ? "penwash" : PICKABLE.includes(s) ? s : "penwash");
 const SCENE_PROMPT = (h) => `Here is a short poem:
 
 ${h}
@@ -142,7 +144,7 @@ export class Journal extends DurableObject {
     let hit;
     if (p === "/api/state" && m === "GET") {
       return json({ entries: this.list(), live: WORD_POEM_VERSION,
-        models: Object.fromEntries(Object.keys(STYLES).map((k) => [k, (REFS[k] ? REF_MODEL : IMAGE_MODEL).split("/").pop()])), settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "ink")) } });
+        models: Object.fromEntries(Object.keys(STYLES).map((k) => [k, (REFS[k] ? REF_MODEL : IMAGE_MODEL).split("/").pop()])), settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "penwash")) } });
     }
     if (p === "/api/entries" && m === "POST") {
       const { text } = await req.json().catch(() => ({}));
@@ -173,7 +175,7 @@ export class Journal extends DurableObject {
       // Redraw: describe the scene afresh and draw this card again in the current style.
       if (act === "redraw" && e.status === "ready") {
         this.sql.exec("UPDATE entries SET scene = NULL WHERE key = ?", key);
-        this.sql.exec("DELETE FROM images WHERE key = ? AND style = ?", key, styleOf(this.setting("style", "ink")));
+        this.sql.exec("DELETE FROM images WHERE key = ? AND style = ?", key, styleOf(this.setting("style", "penwash")));
         this.queueDrawing(key);
       }
       await this.kick();
@@ -222,7 +224,7 @@ export class Journal extends DurableObject {
 
   queueDrawing(key) {
     this.sql.exec(`INSERT INTO images(key, style, status) VALUES(?, ?, 'pending')
-      ON CONFLICT(key, style) DO UPDATE SET status = 'pending', error = NULL WHERE status = 'failed'`, key, styleOf(this.setting("style", "ink")));
+      ON CONFLICT(key, style) DO UPDATE SET status = 'pending', error = NULL WHERE status = 'failed'`, key, styleOf(this.setting("style", "penwash")));
   }
 
   async kick() {
@@ -287,7 +289,7 @@ export class Journal extends DurableObject {
         this.sql.exec("UPDATE entries SET scene = ? WHERE key = ?", scene, e.key);
       }
       const out = REFS[pic.style] ? await this.drawFromRefs(pic.style, scene)
-        : await this.env.AI.run(IMAGE_MODEL, { prompt: `${STYLES[styleOf(pic.style)]}. ${scene}`, steps: 8 });
+        : await this.env.AI.run(IMAGE_MODEL, { prompt: `${STYLES[pic.style] ?? STYLES.penwash}. ${scene}`, steps: 8 });
       if (!out?.image) throw new Error("no image returned: " + JSON.stringify(out ?? null).slice(0, 200));
       const bytes = Uint8Array.from(atob(out.image), (c) => c.charCodeAt(0));
       this.sql.exec("UPDATE images SET image = ?, status = 'done', error = NULL, made = ? WHERE key = ? AND style = ?", bytes.buffer, Date.now(), pic.key, pic.style);
