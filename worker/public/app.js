@@ -2,11 +2,12 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmt = (ts) => new Date(ts).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+const day = (ts) => new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 35"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 36"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -224,6 +225,15 @@ function showInk(key, id) {
   t.innerHTML = inkSvg(id, e.haiku);
   sharpen();
 }
+// Poems are 20px; a line too long for the card shrinks the whole poem (down to 15px) rather than wrap.
+function fit() {
+  for (const el of document.querySelectorAll(".fc .txt .poem")) {
+    el.style.fontSize = "";
+    for (let px = 19; el.scrollWidth > el.clientWidth + 1 && px >= 15; px--) el.style.fontSize = px + "px";
+  }
+}
+document.fonts?.ready.then(fit);
+addEventListener("resize", fit);
 // Blur to sharp, once per page visit for each poem and each drawing.
 function sharpen() {
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -233,7 +243,9 @@ function sharpen() {
 const watcher = "IntersectionObserver" in window ? new IntersectionObserver((es) => {
   for (const x of es) if (x.isIntersecting) { const e = entries.find((y) => y.key === x.target.dataset.k); if (e) wantInk(e); }
 }, { rootMargin: "200px" }) : null;
+const PEN = false; // PenGPT handwriting is parked (Dec 10): poems are typed. Set true to bring it back.
 const poem = (e) => {
+  if (!PEN) return `<div class="txt"><p class="poem">${esc(e.haiku)}</p></div>`;
   const id = `${e.key}/${hand()}`;
   if (inks.has(id)) return `<div class="txt">${inkSvg(id, e.haiku)}</div>`;
   return `<div class="txt"><p class="poem${penBroken || inkFailed.has(id) ? "" : " ghost"}">${esc(e.haiku)}</p></div>`;
@@ -276,7 +288,7 @@ function render() {
     // Claude's read is hidden from the feed for now; it still comes with Copy all.
     const n = cards.length + (kept ? 0 : 1);
     const more = kept ? "" : `<div class="slide" data-k="${esc(p.key)}"><button class="more" data-act="another">+ Another one</button></div>`;
-    return `<section class="post"><div class="ph"><p class="w">${esc(p.text)}</p><span class="when">${esc(fmt(p.created_at))}, ${esc(time(p.created_at))}</span></div>
+    return `<section class="post"><div class="ph"><p class="w">${esc(p.text)}</p><span class="when">${esc(day(p.created_at))}</span></div>
       <div class="rail" data-post="${esc(p.key)}" data-n="${n}">${cards.map(slide).join("")}${more}</div>
       <p class="count2">1 / ${n}</p></section>`;
   }).join("");
@@ -293,16 +305,18 @@ function render() {
     upd();
   });
 
-  if (watcher) { watcher.disconnect(); for (const el of document.querySelectorAll(".slide[data-k]")) if (entries.find((x) => x.key === el.dataset.k && x.status === "ready")) watcher.observe(el); }
+  if (!PEN) {}
+  else if (watcher) { watcher.disconnect(); for (const el of document.querySelectorAll(".slide[data-k]")) if (entries.find((x) => x.key === el.dataset.k && x.status === "ready")) watcher.observe(el); }
   else entries.filter((x) => x.status === "ready" && x.decision !== "discarded").forEach(wantInk);
   sharpen();
-  $("hands").value = hand();
+  fit();
+  if ($("hands")) $("hands").value = hand();
   $("artOn").setAttribute("aria-pressed", settings.drawings);
   document.querySelectorAll("#styles button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.style === (settings.style || "penwash")));
   $("styleRow").hidden = !settings.drawings;
   $("artOff").setAttribute("aria-pressed", !settings.drawings);
   $("ver").textContent = `Live poet: ${live || "unknown"}. ${PAGE}.`;
-  $("cfg").textContent = [PAGE, live || "poet ?", "hand " + HANDS[hand()], settings.drawings ? models[settings.style || "penwash"] : "text only"].filter(Boolean).join(" · ");
+  $("cfg").textContent = [PAGE, live || "poet ?", PEN && "hand " + HANDS[hand()], settings.drawings ? models[settings.style || "penwash"] : "text only"].filter(Boolean).join(" · ");
 }
 
 document.body.addEventListener("keydown", (ev) => {
@@ -392,7 +406,7 @@ $("styles").addEventListener("click", async (ev) => {
   settings.style = b.dataset.style; render();
   try { await api("/api/settings", { style: b.dataset.style }); } catch (x) {}
 });
-$("hands").addEventListener("change", async (ev) => {
+$("hands")?.addEventListener("change", async (ev) => {
   settings.hand = ev.target.value; render();
   try { await api("/api/settings", { hand: ev.target.value }); } catch (x) {}
 });
