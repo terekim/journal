@@ -87,7 +87,7 @@ function publicPage(rows, look) {
   const cards = rows.map((r) => `<article class="post"><div class="ph"><h2 class="w">${escH(r.text)}</h2><time datetime="${new Date(r.created_at).toISOString()}">${escH(shortDay(r.created_at))}</time></div>
 <div class="card"><p class="poem">${escH(r.haiku)}</p></div></article>`).join("\n");
   return `<!DOCTYPE html><html lang="en" data-title="${look.title}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Small Truths</title><meta name="description" content="Small Truths: short poems by Terence Kim."><meta name="theme-color" content="#fcfcfc">
+<title>Small Truths</title><link rel="icon" href="/icons/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="description" content="Small Truths: short poems by Terence Kim."><meta name="theme-color" content="#fcfcfc">
 <meta property="og:title" content="Small Truths"><meta property="og:description" content="Short poems by Terence Kim.">
 ${FONTS}
 <style>
@@ -126,7 +126,7 @@ fit(); document.fonts && document.fonts.ready.then(fit); addEventListener("resiz
 function adminPage(st) {
   const row = (k, v) => `<tr><th>${escH(k)}</th><td>${escH(v)}</td></tr>`;
   const days = st.days.map((d) => `<tr><th>${escH(d.day)}</th><td>${d.posts}</td><td>${d.cards}</td><td>${d.saved}</td><td>${d.drawings}</td></tr>`).join("");
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Small Truths admin</title>
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Small Truths admin</title><link rel="icon" href="/icons/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <style>body{margin:0;font:15px/1.5 -apple-system,system-ui,sans-serif;color:#1d1d1f;background:#fff}
 nav{display:flex;gap:18px;padding:14px 32px;border-bottom:1px solid #e5e5ea;background:#f5f5f7;font-size:14px}nav b{margin-right:auto}a{color:#0071e3;text-decoration:none}
 main{max-width:1000px;padding:24px 32px 60px}h1{font-size:22px;letter-spacing:-.02em;margin:8px 0 14px}h2{font-size:17px;margin:28px 0 8px}
