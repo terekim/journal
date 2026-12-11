@@ -7,16 +7,16 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 39"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 40"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
 const LIMIT = 100;
-const count = () => { $("count").textContent = `${[...$("page").value].length} / ${LIMIT}`; };
+const count = () => { const n = [...$("page").value].length; $("count").textContent = n >= LIMIT - 20 ? `${n} / ${LIMIT}` : ""; }; // only near the limit
 try { $("page").value = [...(localStorage.getItem(draftKey) || "")].slice(0, LIMIT).join(""); } catch (e) {}
 count();
 $("page").addEventListener("input", () => { count(); try { localStorage.setItem(draftKey, $("page").value); } catch (e) {} });
-$("page").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); $("sendBtn").click(); } });
+$("page").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.isComposing) ev.preventDefault(); }); // Korean input: Enter finishes the syllable, not the page
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -39,6 +39,8 @@ async function load() {
   try {
     const s = await api("/api/state");
     entries = s.entries; settings = s.settings; look(settings.look); live = s.live || ""; models = s.models || {};
+    // One house style for now: drawings on, Pen. The old style picker is gone, so put back any other choice once.
+    if (!settings.drawings || (settings.style || "penwash") !== "penwash") { settings.drawings = true; settings.style = "penwash"; api("/api/settings", { drawings: true, style: "penwash" }).catch(() => {}); }
     $("status").hidden = true; $("lock").hidden = true; $("app").hidden = false;
     render();
     const busy = entries.some((e) => e.status === "pending" || e.take_status === "pending" || Object.values(e.images || {}).includes("pending"));
@@ -252,10 +254,9 @@ function slide(e) {
   const face = settings.drawings
     ? `<div class="fc" role="button" tabindex="0" data-act="flip" aria-pressed="${flipped.has(e.key)}" aria-label="Turn the card over"><div class="in"><div class="f">${poem(e)}</div><div class="b">${art(e)}</div></div></div>`
     : `<div class="fc"><div class="in"><div class="f">${poem(e)}</div></div></div>`;
-  const acts = e.decision === "saved" ? `<span class="acts"><span class="badge">Kept</span><button class="${e.published ? "keep" : ""}" data-act="publish" aria-pressed="${!!e.published}">${e.published ? "Published" : "Publish"}</button></span>`
+  const acts = e.decision === "saved" ? `<span class="acts"><button class="${e.published ? "keep" : ""}" data-act="publish" aria-pressed="${!!e.published}">${e.published ? "Published" : "Publish"}</button></span>`
     : e.decision ? "" : '<span class="acts"><button data-act="discarded">Discard</button><button class="keep" data-act="saved">Save</button></span>';
-  const tag = e.version ? `<span class="vtag">${esc(e.version.split(",")[0])}</span>` : "";
-  return `<div class="slide" data-k="${k}">${face}<div class="sub"><p class="hint">${tag}${settings.drawings ? (flipped.has(e.key) && e.images?.[settings.style || "penwash"] === "done" ? '<button class="turn" data-act="redraw">Redraw</button>' : "Tap to flip") : ""}</p>${acts}</div></div>`;
+  return `<div class="slide" data-k="${k}">${face}<div class="sub"><p class="hint">${settings.drawings ? (flipped.has(e.key) && e.images?.[settings.style || "penwash"] === "done" ? '<button class="turn" data-act="redraw">Redraw</button>' : "Tap to flip") : ""}</p>${acts}</div></div>`;
 }
 
 // Claude's honest read of the poem, on its own card right after it.
@@ -302,13 +303,7 @@ function render() {
   else if (watcher) { watcher.disconnect(); for (const el of document.querySelectorAll(".slide[data-k]")) if (entries.find((x) => x.key === el.dataset.k && x.status === "ready")) watcher.observe(el); }
   else entries.filter((x) => x.status === "ready" && x.decision !== "discarded").forEach(wantInk);
   fit();
-  if ($("hands")) $("hands").value = hand();
-  $("artOn").setAttribute("aria-pressed", settings.drawings);
-  document.querySelectorAll("#styles button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.style === (settings.style || "penwash")));
-  $("styleRow").hidden = !settings.drawings;
-  $("artOff").setAttribute("aria-pressed", !settings.drawings);
-  $("ver").textContent = `Live poet: ${live || "unknown"}. ${PAGE}.`;
-  $("cfg").textContent = [PAGE, live || "poet ?", PEN && "hand " + HANDS[hand()], settings.drawings ? models[settings.style || "penwash"] : "text only"].filter(Boolean).join(" · ");
+  $("ver").textContent = [PAGE, live].filter(Boolean).join(" · ");
 }
 
 document.body.addEventListener("keydown", (ev) => {
@@ -339,7 +334,8 @@ document.body.addEventListener("click", async (ev) => {
     await load();
   } catch (x) { b.disabled = false; }
 });
-$("sendBtn").addEventListener("click", async () => {
+$("compose").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
   const text = $("page").value.trim();
   if (!text) return;
   $("sendBtn").disabled = true;
@@ -390,27 +386,6 @@ $("copyAll").addEventListener("click", async () => {
   b.textContent = ok ? "Copied" : "Could not copy";
   setTimeout(() => { b.textContent = "Copy all"; }, 2000);
 });
-$("styles").addEventListener("click", async (ev) => {
-  const b = ev.target.closest("button[data-style]");
-  if (!b) return;
-  settings.style = b.dataset.style; render();
-  try { await api("/api/settings", { style: b.dataset.style }); } catch (x) {}
-});
-$("hands")?.addEventListener("change", async (ev) => {
-  settings.hand = ev.target.value; render();
-  try { await api("/api/settings", { hand: ev.target.value }); } catch (x) {}
-});
-const setArt = async (on) => { settings.drawings = on; render(); try { await api("/api/settings", { drawings: on }); await load(); } catch (x) {} };
-$("artOn").addEventListener("click", () => setArt(true));
-// The settings panel: open or closed is remembered on this phone.
-function dock(open) {
-  $("dock").hidden = !open; $("dockTab").setAttribute("aria-expanded", open);
-  try { localStorage.setItem("hj-dock", open ? "1" : ""); } catch (x) {}
-}
-$("dockTab").addEventListener("click", () => { dock(true); $("dockX").focus(); });
-$("dockX").addEventListener("click", () => { dock(false); $("dockTab").focus(); });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("dock").hidden) { dock(false); $("dockTab").focus(); } });
-try { if (localStorage.getItem("hj-dock")) dock(true); } catch (x) {}
 // The look comes from /admin (title font, sizes, background, corners, shadow).
 function look(l) {
   if (!l) return;
@@ -418,7 +393,6 @@ function look(l) {
   r.dataset.title = l.title;
   for (const [k, v] of [["--bg", l.bg], ["--tsize", l.titleSize + "px"], ["--psize", l.poemSize + "px"], ["--pweight", l.poemWeight], ["--radius", l.radius + "px"], ["--shadow", l.shadow / 100]]) r.style.setProperty(k, v);
 }
-$("artOff").addEventListener("click", () => setArt(false));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 load();
 }
