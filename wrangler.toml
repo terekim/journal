@@ -1,7 +1,7 @@
 # The private Haiku Journal: a Cloudflare Worker (worker/index.js) with one Durable Object
 # that keeps the entries (SQLite), Workers AI for the card drawings, and the page in worker/public.
 # Deployed by Cloudflare Workers Builds on every push to the default branch: `npx wrangler deploy`.
-name = "haiku-journal"
+name = "small-truths"
 main = "worker/index.js"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
