@@ -195,15 +195,18 @@ const REFS = {
 // Line and Ink are retired from the picker (they looked too old); their drawings stay stored.
 const PICKABLE = ["penwash", "brush", "watercolor"];
 const styleOf = (s) => (s === "pen" ? "penwash" : PICKABLE.includes(s) ? s : "penwash");
-const SCENE_PROMPT = (h) => `Here is a short poem:
+// The scene writer also sees the word the poem was written for, so "mom" draws a mom (added 2026-12-11).
+const SCENE_PROMPT = (h, w) => `Here is a short poem:
 
 ${h}
 
+It was written for someone who summed up their day as: "${w}". Use this only to understand who and what the poem is about.
+
 Describe one simple picture for an illustrator to draw for it. Pick the single most telling moment the poem actually shows and get its action right, exactly as the poem has it. Draw what the poem is really about. If a person is in it, show them from behind or turned away, so their face is not seen. Show only one or two things: no room, furniture, buildings or scenery beyond what the poem names, and lots of empty space around them. Nothing with writing on it: no paper, notes, cards, signs, labels, books or screens. Do not name feelings or symbols. One short sentence. Reply with the description only.`;
 
-async function describeScene(env, haiku) {
+async function describeScene(env, haiku, word) {
   const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });
-  const r = await client.messages.create({ model: "claude-haiku-5-5", max_tokens: 2000, messages: [{ role: "user", content: SCENE_PROMPT(haiku) }] });
+  const r = await client.messages.create({ model: "claude-haiku-5-5", max_tokens: 2000, messages: [{ role: "user", content: SCENE_PROMPT(haiku, word) }] });
   return r.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(" ").replace(/\s+/g, " ").trim().slice(0, 600);
 }
 
@@ -505,7 +508,7 @@ export class Journal extends DurableObject {
       const e = this.row(pic.key);
       let scene = e.scene;
       if (!scene) {
-        scene = await describeScene(this.env, e.haiku);
+        scene = await describeScene(this.env, e.haiku, e.text);
         this.sql.exec("UPDATE entries SET scene = ? WHERE key = ?", scene, e.key);
       }
       const out = REFS[pic.style] ? await this.drawFromRefs(pic.style, scene)
