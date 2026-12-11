@@ -316,7 +316,7 @@ export class Journal extends DurableObject {
     }
     if (p === "/api/state" && m === "GET") {
       return json({ entries: this.list(), live: WORD_POEM_VERSION,
-        models: Object.fromEntries(Object.keys(STYLES).map((k) => [k, (REFS[k] ? (k === "penwash" && this.env.OPENAI_API_KEY ? OPENAI_MODEL : REF_MODEL) : IMAGE_MODEL).split("/").pop()])), settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "penwash")), hand: handOf(this.setting("hand")), look: lookOf(this.setting("look")) } });
+        models: Object.fromEntries(Object.keys(STYLES).map((k) => [k, (REFS[k] ? (k === "penwash" && this.env.OPENAI_API_KEY ? OPENAI_MODEL : REF_MODEL) : IMAGE_MODEL).split("/").pop()])), settings: { drawings: this.setting("drawings", false), style: styleOf(this.setting("style", "penwash")), hand: handOf(this.setting("hand")), look: lookOf(this.setting("look")) } });
     }
     if (p === "/api/entries" && m === "POST") {
       const { text, mode } = await req.json().catch(() => ({}));
@@ -499,7 +499,7 @@ export class Journal extends DurableObject {
     }
     const crisis = !!r.crisis;
     const brief = r.brief || {};
-    const draw = !crisis && this.setting("drawings", true);
+    const draw = !crisis && this.setting("drawings", false);
     this.sql.exec(
       `UPDATE entries SET status = ?, haiku = ?, brief = ?, version = ?, survivors = ?, made_at = ?, error = NULL, take = NULL, take_status = ?
        WHERE key = ?`,

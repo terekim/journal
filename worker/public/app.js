@@ -7,7 +7,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 43"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 44"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -39,8 +39,8 @@ async function load() {
   try {
     const s = await api("/api/state");
     entries = s.entries; settings = s.settings; look(settings.look); live = s.live || ""; models = s.models || {};
-    // One house style for now: drawings on, Pen. The old style picker is gone, so put back any other choice once.
-    if (!settings.drawings || (settings.style || "penwash") !== "penwash") { settings.drawings = true; settings.style = "penwash"; api("/api/settings", { drawings: true, style: "penwash" }).catch(() => {}); }
+    // Since 2026-12-11: senryu only, no drawings. Turn drawings off once if they are still on, so none are made (or paid for).
+    if (settings.drawings) { settings.drawings = false; api("/api/settings", { drawings: false }).catch(() => {}); }
     $("status").hidden = true; $("lock").hidden = true; $("app").hidden = false;
     render();
     const busy = entries.some((e) => e.status === "pending" || e.take_status === "pending" || Object.values(e.images || {}).includes("pending"));
@@ -349,13 +349,9 @@ document.body.addEventListener("click", async (ev) => {
     await load();
   } catch (x) { b.disabled = false; }
 });
-// Senryu (word-v3) or Haiku (word-v2), remembered between visits. Each card keeps the kind it was written as.
-let mode = "senryu";
-try { if (localStorage.getItem("st-mode") === "haiku") mode = "haiku"; } catch (e) {}
-function showVer() { $("ver").textContent = [PAGE, mode === "haiku" ? "word-v2" : live].filter(Boolean).join(" · "); }
-function showMode() { showVer(); $("mSenryu").setAttribute("aria-pressed", mode === "senryu"); $("mHaiku").setAttribute("aria-pressed", mode === "haiku"); }
-for (const [id, m] of [["mSenryu", "senryu"], ["mHaiku", "haiku"]]) $(id).addEventListener("click", () => { mode = m; showMode(); try { localStorage.setItem("st-mode", m); } catch (e) {} });
-showMode();
+// Senryu only since 2026-12-11. The Haiku mode (word-v2) is still in the worker, unused.
+const mode = "senryu";
+function showVer() { $("ver").textContent = [PAGE, live].filter(Boolean).join(" · "); }
 $("compose").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const text = $("page").value.trim();
