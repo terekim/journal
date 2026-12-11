@@ -202,7 +202,7 @@ ${h}
 
 It was written for someone who summed up their day as: "${w}". Use this only to understand who and what the poem is about.
 
-Describe one simple picture for an illustrator to draw for it. Pick the single most telling moment the poem actually shows and get its action right, exactly as the poem has it. Draw what the poem is really about. If a person is in it, show them from behind or turned away, so their face is not seen. Show only one or two things: no room, furniture, buildings or scenery beyond what the poem names, and lots of empty space around them. Nothing with writing on it: no paper, notes, cards, signs, labels, books or screens. Do not name feelings or symbols. One short sentence. Reply with the description only.`;
+Describe one simple picture for an illustrator to draw for it. Pick the single most telling moment the poem actually shows and get its action right, exactly as the poem has it. Draw what the poem is really about. If a person is in it, they are a grown adult unless the poem says otherwise; give their rough age. Keep their face out of sight in whichever way suits the moment: cropped close so only part of them shows, head bowed, hair falling over the face, the face hidden by something they hold, or turned away. Vary it; do not default to a whole figure seen from behind. Show only one or two things: no room, furniture, buildings or scenery beyond what the poem names, and lots of empty space around them. Nothing with writing on it: no paper, notes, cards, signs, labels, books or screens. Do not name feelings or symbols. One short sentence. Reply with the description only.`;
 
 async function describeScene(env, haiku, word) {
   const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });
