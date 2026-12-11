@@ -155,6 +155,8 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 <h2>Drawings</h2><table><tbody>${Object.entries(st.drawings).map(([k, v]) => row(k, v)).join("") || row("None yet", "")}</tbody></table>
 <h2>Poet versions</h2><table><tbody>${Object.entries(st.versions).map(([k, v]) => row(k, v)).join("")}</tbody></table>
 <h2>Last 14 days (UTC)</h2><table><thead><tr><th>Day</th><th>Posts</th><th>Cards</th><th>Kept</th><th>Drawings</th></tr></thead><tbody>${days}</tbody></table>
+<h2>Start fresh</h2><p class="note">Deletes every card, poem and drawing for good. Your look settings stay. Use Copy all in the journal first if you want a copy.</p>
+<p><button id="wipe" style="font:inherit;padding:8px 16px;border-radius:999px;border:1px solid #d70015;background:#fff;color:#d70015">Delete everything</button> <span class="note" id="wiped"></span></p>
 </main>
 <script>
 const L = ${JSON.stringify(st.look)}, f = document.getElementById("look");
@@ -164,6 +166,13 @@ const outs = () => { for (const el of f.querySelectorAll("input[type=range]")) e
 outs();
 let t;
 f.addEventListener("input", () => { outs(); clearTimeout(t); t = setTimeout(save, 250); });
+document.getElementById("wipe").addEventListener("click", async () => {
+  const typed = prompt('This deletes every card, poem and drawing, and cannot be undone. Type "start fresh" to go ahead.');
+  if (typed === null) return;
+  const r = await fetch("/api/wipe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: typed.trim().toLowerCase() }) });
+  document.getElementById("wiped").textContent = r.ok ? "Done. Your journal is empty." : "Nothing deleted: the words did not match.";
+  if (r.ok) setTimeout(() => location.reload(), 1200);
+});
 async function save() {
   const body = Object.fromEntries(new FormData(f));
   const r = await fetch("/api/look", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -379,6 +388,13 @@ export class Journal extends DurableObject {
       const r = this.sql.exec("SELECT image FROM images WHERE key = ? AND style = ?", hit[1], hit[2]).toArray()[0];
       if (!r || !r.image) return new Response("not found", { status: 404 });
       return new Response(r.image, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=31536000, immutable" } });
+    }
+    // Start fresh: deletes every card, poem, drawing and ink. Settings and the look stay. Asked for by Terence on 2026-12-11.
+    if (p === "/api/wipe" && m === "POST") {
+      const { confirm } = await req.json().catch(() => ({}));
+      if (confirm !== "start fresh") return json({ error: "type start fresh to confirm" }, 400);
+      for (const t of ["entries", "images", "inks"]) this.sql.exec(`DELETE FROM ${t}`);
+      return json({ ok: true });
     }
     if (p === "/api/settings" && m === "POST") {
       const body = await req.json().catch(() => ({}));
