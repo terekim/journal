@@ -7,7 +7,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 42"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 43"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -269,7 +269,7 @@ function take(e) {
   return `<div class="slide" data-k="${esc(e.key)}"><div class="fc"><div class="in"><div class="f">${body}</div></div></div><div class="sub"></div></div>`;
 }
 
-let toEnd = null, view = "all", lastDiscard = null, toastT = null;
+let toCard = null, armed = null, armT = null, view = "all", lastDiscard = null, toastT = null;
 function render() {
   const keep = {};
   document.querySelectorAll(".rail").forEach((r) => { keep[r.dataset.post] = r.scrollLeft; });
@@ -280,10 +280,13 @@ function render() {
       .sort((a, b) => (a.of ? 1 : 0) - (b.of ? 1 : 0) || Number(a.key.slice(1)) - Number(b.key.slice(1)));
     if (kept && !cards.length) return "";
     // Claude's read is hidden from the feed for now; it still comes with Copy all.
-    const n = cards.length + (kept ? 0 : 1);
-    const more = kept ? "" : `<div class="slide" data-k="${esc(p.key)}"><button class="more" data-act="another">+ Another one</button></div>`;
-    return `<section class="post"><div class="ph"><p class="w">${esc(p.text)}</p><span class="when">${esc(day(p.created_at))}</span></div>
-      <div class="rail" data-post="${esc(p.key)}" data-n="${n}">${cards.map(slide).join("")}${more}</div>
+    const n = cards.length;
+    // "Another" lives in the post's header, and asks once before it writes (a second tap within a few seconds).
+    const again = kept ? "" : armed === p.key
+      ? `<button class="again on" data-act="another">Write another?</button>`
+      : `<button class="again" data-act="arm" aria-label="Write another poem for ${esc(p.text)}">+ Another</button>`;
+    return `<section class="post" data-k="${esc(p.key)}"><div class="ph"><p class="w">${esc(p.text)}</p><span class="right"><span class="when">${esc(day(p.created_at))}</span>${again}</span></div>
+      <div class="rail" data-post="${esc(p.key)}" data-n="${n}">${cards.map(slide).join("")}</div>
       <p class="count2">1 / ${n}</p></section>`;
   }).join("");
   $("feed").innerHTML = html || (kept ? '<p class="empty">Nothing kept yet. Tap Save on a card you love.</p>' : "");
@@ -294,9 +297,16 @@ function render() {
     const c = r.nextElementSibling, n = r.dataset.n;
     const upd = () => { const w = r.firstElementChild?.offsetWidth || 1; c.textContent = `${Math.min(n, Math.round(r.scrollLeft / (w + 12)) + 1)} / ${n}`; };
     r.addEventListener("scroll", upd, { passive: true });
-    if (toEnd === r.dataset.post) { r.scrollLeft = r.scrollWidth; toEnd = null; }
-    else if (keep[r.dataset.post] != null) r.scrollLeft = keep[r.dataset.post];
+    if (keep[r.dataset.post] != null) r.scrollLeft = keep[r.dataset.post];
     upd();
+    // After "Another", glide to the new card so you can see it being written.
+    const el = toCard && r.querySelector(`.slide[data-k="${toCard}"]`);
+    if (el) {
+      const left = r.scrollLeft + el.getBoundingClientRect().left - r.getBoundingClientRect().left - (r.clientWidth - el.offsetWidth) / 2;
+      requestAnimationFrame(() => r.scrollTo({ left, behavior: "smooth" }));
+      el.closest(".post").scrollIntoView({ block: "nearest", behavior: "smooth" });
+      toCard = null;
+    }
   });
 
   if (!PEN) {}
@@ -321,9 +331,14 @@ document.body.addEventListener("click", async (ev) => {
     clearTimeout(flipT); flipT = setTimeout(render, 600);
     return;
   }
+  if (a === "arm") {
+    armed = k; render();
+    clearTimeout(armT); armT = setTimeout(() => { armed = null; render(); }, 4000);
+    return;
+  }
   b.disabled = true;
   try {
-    if (a === "another") { await api(`/api/entries/${k}/another`, {}); toEnd = k; }
+    if (a === "another") { clearTimeout(armT); armed = null; toCard = (await api(`/api/entries/${k}/another`, {})).key; }
     else if (a === "take") await api(`/api/entries/${k}/take`, {});
     else if (a === "draw") await api(`/api/entries/${k}/draw`, {});
     else if (a === "redraw") await api(`/api/entries/${k}/redraw`, {});
