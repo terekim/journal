@@ -209,7 +209,9 @@ Describe one simple picture for an illustrator to draw for it: the single most t
 
 async function describeScene(env, haiku, word) {
   const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });
-  const r = await client.messages.create({ model: "claude-haiku-5-5", max_tokens: 2000, messages: [{ role: "user", content: SCENE_PROMPT(haiku, word) }] });
+  // Sonnet since 2026-12-11: Haiku ignored the rules and thought out loud into the scene. Low effort keeps it near 0.1 cent.
+  const r = await client.beta.messages.create({ model: "claude-sonnet-5-5", max_tokens: 2000, output_config: { effort: "low" },
+    betas: ["server-side-fallback-2026-07-01"], fallbacks: "default", messages: [{ role: "user", content: SCENE_PROMPT(haiku, word) }] });
   return r.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(" ").replace(/\s+/g, " ").trim().slice(0, 600);
 }
 
