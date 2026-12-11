@@ -43,4 +43,4 @@ Later on 2026-12-10, the teacup was being copied into drawings (Missing Mom came
 "Pen" now sends the four ChatGPT drawings as one 510px sheet, chatgpt-sheet.jpg (2 by 2, each shrunk to a quarter), and the
 prompt no longer names their subjects, since naming them pulled them in.
 
-doodle-sheet.jpg (2026-12-10): four black ink doodles the user made in ChatGPT from their own style description (no artist named): a sleeping dog on a rug, a person hunched over a phone, shoes kicked off by a door, a drooping potted plant. Replaces the watercolor sheet for Pen, because the user wants doodles only.
+doodle-sheet.jpg (2026-12-10, redone 2026-12-11 so all four share the loopy scribble line): four black ink doodles the user made in ChatGPT from their own style description (no artist named): a sleeping dog on a rug, a person hunched over a phone, shoes kicked off by a door, a drooping potted plant. Replaces the watercolor sheet for Pen, because the user wants doodles only.
