@@ -7,7 +7,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 38"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 39"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -89,7 +89,7 @@ const art = (e) => {
   const st = settings.style || "penwash", s = e.images?.[st];
   if (s === "done") {
     const src = `/api/image/${esc(e.key)}/${esc(st)}?v=${esc(e.image_v?.[st] || 0)}`;
-    return `<img class="art reveal${seen.has(src) ? "" : " hide"}" src="${whitened.get(src) || src}" data-src="${src}" alt="A drawing of the poem">`;
+    return `<img class="art" src="${whitened.get(src) || src}" data-src="${src}" alt="A drawing of the poem">`;
   }
   if (s === "pending") return `<p class="wait"><span><span class="dot"></span>Drawing…</span></p>`;
   // 4006 is Cloudflare saying the account's free 10,000 neurons for today are spent; they come back at midnight UTC.
@@ -103,7 +103,7 @@ const art = (e) => {
 const HANDS = { "zxy14": "G", "az930": "H", "dbsuf": "I", "8awhy": "P10", "9p14v": "P21", "acuwi": "P22", "ltuq2": "B", "bpa4c": "E", "zbrbu": "D", "7nrsp": "F", "qmlj6": "J", "nr51e": "P9", "zvqld": "P12", "4ppo4": "P23", "03u1m": "P8", "f896o": "P1", "bwoys": "P5" }; // G is the default and the brand hand (Terence, 2026-12-10); then the shortlist, then the rest
 const INK_WEIGHT = 1.2, TRIES = 4;
 const hand = () => (HANDS[settings.hand] ? settings.hand : "zxy14");
-const inks = new Map(), inkBusy = new Set(), inkFailed = new Set(), seen = new Set();
+const inks = new Map(), inkBusy = new Set(), inkFailed = new Set();
 let pen = null, penBroken = false, penJobs = 0;
 // Nothing may wait forever: a step that hangs gives up, and the card shows the typed poem instead of staying blurred.
 const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timed out")), ms))]);
@@ -218,12 +218,11 @@ function wantInk(e) {
     .catch((x) => { if (x.message !== "skipped") { inkFailed.add(id); render(); } else if (penBroken) render(); })
     .finally(() => inkBusy.delete(id));
 }
-const inkSvg = (id, label) => { const k = inks.get(id); return `<svg class="ink reveal${seen.has(id) ? "" : " hide"}" data-ink="${esc(id)}" viewBox="${esc(k.vb)}" role="img" aria-label="${esc(label)}"><path d="${esc(k.d)}" stroke-width="${(INK_WEIGHT * 100 / 72).toFixed(2)}"/></svg>`; };
+const inkSvg = (id, label) => { const k = inks.get(id); return `<svg class="ink" data-ink="${esc(id)}" viewBox="${esc(k.vb)}" role="img" aria-label="${esc(label)}"><path d="${esc(k.d)}" stroke-width="${(INK_WEIGHT * 100 / 72).toFixed(2)}"/></svg>`; };
 function showInk(key, id) {
   const e = entries.find((x) => x.key === key), t = document.querySelector(`.slide[data-k="${key}"] .f .txt`);
   if (!e || !t || id !== `${key}/${hand()}`) return;
   t.innerHTML = inkSvg(id, e.haiku);
-  sharpen();
 }
 // Poems are 20px; a line too long for the card shrinks the whole poem (down to 15px) rather than wrap.
 function fit() {
@@ -234,12 +233,6 @@ function fit() {
 }
 document.fonts?.ready.then(fit);
 addEventListener("resize", fit);
-// Blur to sharp, once per page visit for each poem and each drawing.
-function sharpen() {
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    for (const el of document.querySelectorAll(".ink.hide")) { el.classList.remove("hide"); seen.add(el.dataset.ink); }
-  }));
-}
 const watcher = "IntersectionObserver" in window ? new IntersectionObserver((es) => {
   for (const x of es) if (x.isIntersecting) { const e = entries.find((y) => y.key === x.target.dataset.k); if (e) wantInk(e); }
 }, { rootMargin: "200px" }) : null;
@@ -308,7 +301,6 @@ function render() {
   if (!PEN) {}
   else if (watcher) { watcher.disconnect(); for (const el of document.querySelectorAll(".slide[data-k]")) if (entries.find((x) => x.key === el.dataset.k && x.status === "ready")) watcher.observe(el); }
   else entries.filter((x) => x.status === "ready" && x.decision !== "discarded").forEach(wantInk);
-  sharpen();
   fit();
   if ($("hands")) $("hands").value = hand();
   $("artOn").setAttribute("aria-pressed", settings.drawings);
@@ -331,9 +323,6 @@ document.body.addEventListener("click", async (ev) => {
     // Turn the card in place so the 3D turn animates, then re-render once it has landed (for the Redraw link).
     flipped.has(k) ? flipped.delete(k) : flipped.add(k);
     b.setAttribute("aria-pressed", flipped.has(k));
-    // The drawing sharpens out of a blur the first time it is turned to.
-    const img = b.querySelector("img.art.hide");
-    if (img && flipped.has(k)) setTimeout(() => { img.classList.remove("hide"); seen.add(img.dataset.src); }, 180);
     clearTimeout(flipT); flipT = setTimeout(render, 600);
     return;
   }
