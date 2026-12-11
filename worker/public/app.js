@@ -7,7 +7,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 44"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 45"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -254,7 +254,7 @@ function slide(e) {
   const face = settings.drawings
     ? `<div class="fc" role="button" tabindex="0" data-act="flip" aria-pressed="${flipped.has(e.key)}" aria-label="Turn the card over"><div class="in"><div class="f">${poem(e)}</div><div class="b">${art(e)}</div></div></div>`
     : `<div class="fc"><div class="in"><div class="f">${poem(e)}</div></div></div>`;
-  const acts = e.decision === "saved" ? `<span class="acts"><button class="${e.published ? "keep" : ""}" data-act="publish" aria-pressed="${!!e.published}">${e.published ? "Published" : "Publish"}</button></span>`
+  const acts = e.decision === "saved" ? '<span class="acts"><span class="saved">Saved</span></span>'
     : e.decision ? "" : '<span class="acts"><button data-act="discarded">Discard</button><button class="keep" data-act="saved">Save</button></span>';
   return `<div class="slide" data-k="${k}">${face}<div class="sub"><p class="hint">${settings.drawings ? (flipped.has(e.key) && e.images?.[settings.style || "penwash"] === "done" ? '<button class="turn" data-act="redraw">Redraw</button>' : "Tap to flip") : ""}</p>${acts}</div></div>`;
 }

@@ -36,11 +36,8 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const me = () => env.JOURNAL.get(env.JOURNAL.idFromName("me"));
-    // The public site: the cards Terence chose to publish, from the Figma frames.
-    if (url.pathname === "/" && req.method === "GET") {
-      const { rows, look } = await (await me().fetch(new Request("https://do/public/list"))).json();
-      return new Response(publicPage(rows, look), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
-    }
+    // One thing since 2026-12-11: the home page is the journal itself (behind the passphrase). The public page is gone; publicPage stays unused.
+    if (url.pathname === "/" && req.method === "GET") return env.ASSETS.fetch(new Request(new URL("/journal", url), req));
     // A small admin page, behind the journal's own passphrase for now (prototype).
     if (url.pathname === "/admin" && req.method === "GET") {
       if (!(await unlocked(req, env))) return Response.redirect(new URL("/journal", url), 302);
@@ -137,7 +134,7 @@ label input[type=range]{grid-column:2;grid-row:1/3}select,input[type=color]{font
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.tile{background:#f5f5f7;border-radius:14px;padding:14px 16px}.tile b{display:block;font-size:28px;letter-spacing:-.02em}.tile span{color:#6e6e73;font-size:13px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #eee;font-weight:400}thead th{color:#6e6e73;font-size:13px}tbody th{font-weight:500}
 </style></head><body>
-<nav><b>Small Truths admin</b><a href="/admin">Settings</a><a href="/journal">Journal</a><a href="/">Public site</a></nav>
+<nav><b>Small Truths admin</b><a href="/admin">Settings</a><a href="/">Journal</a></nav>
 <main>
 <h1>Look</h1>
 <div class="look"><form id="look">
@@ -148,10 +145,10 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 <label>Background<input type="color" name="bg"></label>
 <label>Corners <output></output><input type="range" name="radius" min="0" max="60"></label>
 <label>Shadow <output></output><input type="range" name="shadow" min="0" max="30"></label>
-<p class="note" id="saved">Changes save as you go. The preview is the public site at phone width.</p>
-</form><iframe id="pv" src="/" title="Public site preview"></iframe></div>
+<p class="note" id="saved">Changes save as you go. The preview is your journal at phone width.</p>
+</form><iframe id="pv" src="/" title="Journal preview"></iframe></div>
 <h1>Numbers</h1>
-<div class="tiles">${[["Posts", st.posts], ["Cards written", st.cards], ["Kept", st.saved], ["Discarded", st.discarded], ["Waiting on you", st.undecided], ["Published", st.published], ["Keep rate", st.keepRate], ["Avg Claude read", st.avgRead]].map(([k, v]) => `<div class="tile"><b>${escH(v)}</b><span>${escH(k)}</span></div>`).join("")}</div>
+<div class="tiles">${[["Posts", st.posts], ["Cards written", st.cards], ["Kept", st.saved], ["Discarded", st.discarded], ["Waiting on you", st.undecided], ["Keep rate", st.keepRate], ["Avg Claude read", st.avgRead]].map(([k, v]) => `<div class="tile"><b>${escH(v)}</b><span>${escH(k)}</span></div>`).join("")}</div>
 <h2>Drawings</h2><table><tbody>${Object.entries(st.drawings).map(([k, v]) => row(k, v)).join("") || row("None yet", "")}</tbody></table>
 <h2>Poet versions</h2><table><tbody>${Object.entries(st.versions).map(([k, v]) => row(k, v)).join("")}</tbody></table>
 <h2>Last 14 days (UTC)</h2><table><thead><tr><th>Day</th><th>Posts</th><th>Cards</th><th>Kept</th><th>Drawings</th></tr></thead><tbody>${days}</tbody></table>
