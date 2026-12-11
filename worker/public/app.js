@@ -7,7 +7,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 41"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 42"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -303,7 +303,7 @@ function render() {
   else if (watcher) { watcher.disconnect(); for (const el of document.querySelectorAll(".slide[data-k]")) if (entries.find((x) => x.key === el.dataset.k && x.status === "ready")) watcher.observe(el); }
   else entries.filter((x) => x.status === "ready" && x.decision !== "discarded").forEach(wantInk);
   fit();
-  $("ver").textContent = [PAGE, live].filter(Boolean).join(" · ");
+  showVer();
 }
 
 document.body.addEventListener("keydown", (ev) => {
@@ -337,7 +337,8 @@ document.body.addEventListener("click", async (ev) => {
 // Senryu (word-v3) or Haiku (word-v2), remembered between visits. Each card keeps the kind it was written as.
 let mode = "senryu";
 try { if (localStorage.getItem("st-mode") === "haiku") mode = "haiku"; } catch (e) {}
-function showMode() { $("mSenryu").setAttribute("aria-pressed", mode === "senryu"); $("mHaiku").setAttribute("aria-pressed", mode === "haiku"); }
+function showVer() { $("ver").textContent = [PAGE, mode === "haiku" ? "word-v2" : live].filter(Boolean).join(" · "); }
+function showMode() { showVer(); $("mSenryu").setAttribute("aria-pressed", mode === "senryu"); $("mHaiku").setAttribute("aria-pressed", mode === "haiku"); }
 for (const [id, m] of [["mSenryu", "senryu"], ["mHaiku", "haiku"]]) $(id).addEventListener("click", () => { mode = m; showMode(); try { localStorage.setItem("st-mode", m); } catch (e) {} });
 showMode();
 $("compose").addEventListener("submit", async (ev) => {
