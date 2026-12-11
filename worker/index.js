@@ -183,11 +183,13 @@ const STYLES = {
   line: "a loose lively pen and ink line drawing in the style of the reference drawings: quick confident nib lines, a little scratchy, light and playful, black ink line only, no shading washes, the subject small with most of the plain white paper left empty, no background color, no color, no text, no letters, no signature. Draw only this, not the people or animals in the references:",
   watercolor: "loose minimal hand painted watercolor, simple flat shapes, a few pale washes of muted blue and one small warm accent, wet bleeding edges, not realistic, not glossy, not digital, one small focal point, most of the plain white paper left empty, no background color, calm and airy, no outlines, no text, no letters, no signature",
 };
+// With an OPENAI_API_KEY secret set, Pen is drawn by OpenAI instead (about 2 cents a drawing at low quality); without it, by klein.
+const OPENAI_MODEL = "gpt-image-2";
 const REF_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"; // 4B: about 115 neurons a drawing vs about 1,400 for 9B, so about 85 a day on the free plan
 // Styles drawn from reference drawings, all public domain; see worker/public/refs/SOURCES.md.
 const REFS = {
   line: ["/refs/caldecott-42954.jpg", "/refs/caldecott-66608.jpg"],
-  penwash: ["/refs/doodle-sheet.jpg"], // four ink only doodles the user made in ChatGPT (dog, person, shoes, plant) on one small sheet, so no single object gets copied
+  penwash: ["/refs/doodle-sheet.jpg"], // ink doodles the user made in ChatGPT (dog, shoes, plant) on one small sheet; no people, so no character gets copied
 };
 // The old FLUX.1 "pen" drawings stay stored, but "pen" now means the new pen and wash.
 // Line and Ink are retired from the picker (they looked too old); their drawings stay stored.
@@ -197,7 +199,7 @@ const SCENE_PROMPT = (h) => `Here is a short poem:
 
 ${h}
 
-Describe one simple picture for an illustrator to draw for it. Pick the single most telling moment the poem actually shows and get its action right, exactly as the poem has it. Draw what the poem is really about, people included. Keep it to the fewest things needed, with empty space around them. Nothing with writing on it: no paper, notes, cards, signs, labels, books or screens. Do not name feelings or symbols. One short sentence. Reply with the description only.`;
+Describe one simple picture for an illustrator to draw for it. Pick the single most telling moment the poem actually shows and get its action right, exactly as the poem has it. Draw what the poem is really about. If a person is in it, show them from behind or turned away, so their face is not seen. Show only one or two things: no room, furniture, buildings or scenery beyond what the poem names, and lots of empty space around them. Nothing with writing on it: no paper, notes, cards, signs, labels, books or screens. Do not name feelings or symbols. One short sentence. Reply with the description only.`;
 
 async function describeScene(env, haiku) {
   const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });
@@ -303,7 +305,7 @@ export class Journal extends DurableObject {
     }
     if (p === "/api/state" && m === "GET") {
       return json({ entries: this.list(), live: WORD_POEM_VERSION,
-        models: Object.fromEntries(Object.keys(STYLES).map((k) => [k, (REFS[k] ? REF_MODEL : IMAGE_MODEL).split("/").pop()])), settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "penwash")), hand: handOf(this.setting("hand")), look: lookOf(this.setting("look")) } });
+        models: Object.fromEntries(Object.keys(STYLES).map((k) => [k, (REFS[k] ? (k === "penwash" && this.env.OPENAI_API_KEY ? OPENAI_MODEL : REF_MODEL) : IMAGE_MODEL).split("/").pop()])), settings: { drawings: this.setting("drawings", true), style: styleOf(this.setting("style", "penwash")), hand: handOf(this.setting("hand")), look: lookOf(this.setting("look")) } });
     }
     if (p === "/api/entries" && m === "POST") {
       const { text } = await req.json().catch(() => ({}));
@@ -513,6 +515,7 @@ export class Journal extends DurableObject {
 
   // FLUX.2 takes multipart form data; the references go in as input_image_0 to input_image_3 (each under 512px).
   async drawFromRefs(style, scene) {
+    if (style === "penwash" && this.env.OPENAI_API_KEY) return this.drawOpenAI(style, scene);
     const form = new FormData();
     form.append("prompt", `${STYLES[style]} ${scene}`);
     form.append("width", "1024");
@@ -524,6 +527,26 @@ export class Journal extends DurableObject {
     }
     const body = new Response(form);
     return this.env.AI.run(REF_MODEL, { multipart: { body: body.body, contentType: body.headers.get("content-type") } });
+  }
+
+  // OpenAI's image model with the same reference sheet; JPEG keeps each drawing small enough for a database row.
+  async drawOpenAI(style, scene) {
+    const form = new FormData();
+    form.append("model", OPENAI_MODEL);
+    form.append("prompt", `${STYLES[style]} ${scene}`);
+    form.append("quality", "low");
+    form.append("size", "1024x1024");
+    form.append("output_format", "jpeg");
+    form.append("output_compression", "85");
+    for (const path of REFS[style]) {
+      const r = await this.env.ASSETS.fetch(new Request("https://assets.local" + path));
+      if (!r.ok) throw new Error("reference missing: " + path);
+      form.append("image[]", new Blob([await r.arrayBuffer()], { type: "image/jpeg" }), path.split("/").pop());
+    }
+    const res = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${this.env.OPENAI_API_KEY}` }, body: form });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`OpenAI ${res.status}: ${j.error?.message ?? "no answer"}`);
+    return { image: j.data?.[0]?.b64_json };
   }
 
   async read(e) {

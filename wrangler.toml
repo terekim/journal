@@ -29,3 +29,4 @@ new_sqlite_classes = ["Journal"]
 # Secrets, set in the Cloudflare dashboard (never in this file):
 #   JOURNAL_ANTHROPIC_KEY  the Claude API key
 #   JOURNAL_PASSWORD       the passphrase that unlocks the journal
+#   OPENAI_API_KEY         optional: when set, Pen drawings come from OpenAI (about 2 cents each) instead of klein
