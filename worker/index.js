@@ -197,7 +197,7 @@ const SCENE_PROMPT = (h) => `Here is a short poem:
 
 ${h}
 
-Describe one simple picture for an illustrator to draw for it. Pick the single most telling moment the poem actually shows and get its action right, exactly as the poem has it. Draw what the poem is really about, which may be an object, an animal, a place or a person. If a person matters, show them as one small, simple whole figure; show just hands only when the poem is about the hands. Keep it to the fewest things needed, with empty space around them. Nothing with writing on it: no paper, notes, cards, signs, labels, books or screens. Do not name feelings or symbols. One short sentence. Reply with the description only.`;
+Describe one simple picture for an illustrator to draw for it. Pick the single most telling moment the poem actually shows and get its action right, exactly as the poem has it. Draw what the poem is really about, people included. Keep it to the fewest things needed, with empty space around them. Nothing with writing on it: no paper, notes, cards, signs, labels, books or screens. Do not name feelings or symbols. One short sentence. Reply with the description only.`;
 
 async function describeScene(env, haiku) {
   const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });
