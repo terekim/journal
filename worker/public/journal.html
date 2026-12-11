@@ -43,7 +43,11 @@ button:disabled{opacity:.4;cursor:default}
 .compose #page::placeholder{color:var(--faint)}
 .send{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:42px;min-height:42px;height:42px;padding:0;background:#000;color:#fff;font-size:20px}
 .count{text-align:right;margin:6px 12px 0;min-height:18px;font-size:12px;color:var(--faint)}
-#app>.count{margin-bottom:22px}
+.under{display:flex;align-items:center;justify-content:space-between;margin:2px 10px 18px}
+.under .count{margin:0}
+.mode{display:inline-flex;gap:14px}
+.mode button{min-height:36px;padding:0;background:none;font:300 14px/1 var(--helv);color:var(--faint)}
+.mode button[aria-pressed=true]{color:#000;font-weight:500}
 .link{background:none;color:var(--blue);min-height:44px;padding:0 4px;font-size:14px}
 .turn{background:none;color:var(--blue);min-height:44px;padding:0;font-size:15px}
 .seg{display:inline-flex;gap:2px;padding:2px;background:var(--track);border-radius:10px}
@@ -128,7 +132,7 @@ footer .link{display:inline-flex;align-items:center;color:var(--faint);font:400 
       <input id="page" type="text" maxlength="100" enterkeyhint="send" autocomplete="off" placeholder="Today, in a word or a phrase" aria-label="Today, in a word or a phrase" aria-describedby="count">
       <button class="send" id="sendBtn" type="submit" aria-label="Send">&#8593;</button>
     </form>
-    <p class="count" id="count" aria-live="polite"></p>
+    <div class="under"><span class="mode" role="group" aria-label="Poem kind"><button type="button" id="mSenryu" aria-pressed="true">Senryu</button><button type="button" id="mHaiku" aria-pressed="false">Haiku</button></span><p class="count" id="count" aria-live="polite"></p></div>
     <nav class="bar" id="bar"><button id="vAll" aria-pressed="true">All</button><button id="vKept" aria-pressed="false">Kept</button></nav>
     <div id="feed"></div>
     <div class="toast" id="toast" hidden role="status"><span>Card discarded.</span><button id="undo">Undo</button></div>
@@ -137,6 +141,6 @@ footer .link{display:inline-flex;align-items:center;color:var(--faint);font:400 
   <p class="corner name">Small Truths.</p><p class="corner sign">Terence Kim</p>
   <div id="status" class="msg">Opening your journal…</div>
 </div>
-<script src="app.js?v=40"></script>
+<script src="app.js?v=41"></script>
 </body>
 </html>

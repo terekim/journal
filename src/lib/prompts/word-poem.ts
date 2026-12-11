@@ -4,7 +4,7 @@
 //   Step 1 (listener, cheap): only its crisis line is used now.
 //   Step 2 (poet): sees the word, with the 16 hand-written poems Terence kept as examples,
 //   plus his recent poems and the other cards for the same word, so nothing repeats.
-//   POET_PROMPT and PLACES below are the word-v1/v2 poet, kept for the record, unused.
+//   POET_PROMPT and PLACES below are the word-v1/v2 poet; since 2026-12-11 word-v2 runs again as the Haiku mode.
 //
 // The Blind Haiku prompts in ./haiku.ts are unchanged and stay in the code, unused by the site.
 

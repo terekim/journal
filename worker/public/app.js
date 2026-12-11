@@ -7,7 +7,7 @@ const time = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric
 $("today").textContent = fmt(Date.now());
 
 let entries = [], settings = { drawings: true }, poll = null, live = "", models = {};
-const PAGE = "page 40"; // bump on every change to this page, so we can tell which page the phone has
+const PAGE = "page 41"; // bump on every change to this page, so we can tell which page the phone has
 const flipped = new Set();
 let flipT = null;
 const draftKey = "hj-draft";
@@ -334,13 +334,19 @@ document.body.addEventListener("click", async (ev) => {
     await load();
   } catch (x) { b.disabled = false; }
 });
+// Senryu (word-v3) or Haiku (word-v2), remembered between visits. Each card keeps the kind it was written as.
+let mode = "senryu";
+try { if (localStorage.getItem("st-mode") === "haiku") mode = "haiku"; } catch (e) {}
+function showMode() { $("mSenryu").setAttribute("aria-pressed", mode === "senryu"); $("mHaiku").setAttribute("aria-pressed", mode === "haiku"); }
+for (const [id, m] of [["mSenryu", "senryu"], ["mHaiku", "haiku"]]) $(id).addEventListener("click", () => { mode = m; showMode(); try { localStorage.setItem("st-mode", m); } catch (e) {} });
+showMode();
 $("compose").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const text = $("page").value.trim();
   if (!text) return;
   $("sendBtn").disabled = true;
   try {
-    await api("/api/entries", { text });
+    await api("/api/entries", { text, mode });
     $("page").value = ""; count();
     try { localStorage.removeItem(draftKey); } catch (e) {}
     view = "all";
