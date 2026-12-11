@@ -205,7 +205,7 @@ ${h}
 
 The poem grew from this word or phrase someone wrote: "${w}".
 
-Describe one simple picture for an illustrator to draw for it: the single most telling moment the poem shows, with its action exactly as the poem has it. People are adults unless the poem says otherwise, and their faces are not shown. One short sentence. Reply with the description only.`;
+Describe one simple picture for an illustrator to draw for it: the single most telling moment the poem shows, with its action exactly as the poem has it. People are adults unless the poem says otherwise, and their faces are not shown. Keep it simple: only the person or things the moment needs, no setting, no lighting, no screens. One short sentence. Reply with the description only.`;
 
 async function describeScene(env, haiku, word) {
   const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });
