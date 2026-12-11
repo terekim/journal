@@ -22,6 +22,9 @@ function same(a, b) {
 const sessionToken = (env) => hmac(env.JOURNAL_PASSWORD, "haiku-journal-session-v1");
 async function unlocked(req, env) {
   if (!env.JOURNAL_PASSWORD) return false;
+  // Read only: GET requests may also carry the passphrase as a Bearer token, so Claude's cloud session can look at drawings.
+  const bearer = (req.headers.get("authorization") || "").match(/^Bearer (.+)$/)?.[1];
+  if (bearer && req.method === "GET" && same(await hmac(env.JOURNAL_PASSWORD, "pw:" + bearer), await hmac(env.JOURNAL_PASSWORD, "pw:" + env.JOURNAL_PASSWORD))) return true;
   const m = (req.headers.get("cookie") || "").match(/(?:^|;\s*)hj=([a-f0-9]{64})/);
   return !!m && same(m[1], await sessionToken(env));
 }
@@ -177,7 +180,7 @@ const STYLES = {
   ink: "minimal sumi-e ink brush drawing, black ink on plain white paper, no background color, simple confident brush strokes, lots of empty white space, quiet, no text, no color, no signature",
   // Pen and wash, drawn by FLUX.2 [klein] from a reference Terence made with Gemini (worker/public/refs/SOURCES.md).
   // Only words for what we want: FLUX does not understand "no", so "no watercolor" draws watercolor.
-  penwash: "a quick, loose, whimsical black ink doodle on plain white paper, in the exact loopy scribble style of the reference drawings: a fast, tangled, loopy scribbled line that overshoots, doubles back and goes over itself, wobbly and scratchy, crooked simplified shapes with a little playful exaggeration, every edge wobbly and loopy, even hard objects like phones, cups, doors and tables, drawn with the same scribbled line as hair and fur, outlines only, deliberately unfinished, as if dashed off in under a minute, black lines on white, warm, playful and a little mischievous, the subject large, filling about half the paper, with plain empty white paper around it. The reference sheet only shows the drawing style; its subjects are not part of this picture. Draw only this:",
+  penwash: "a quick, loose, whimsical black ink doodle on plain white paper, in the exact loopy scribble style of the reference drawings: a fast, tangled, loopy scribbled line that overshoots, doubles back and goes over itself, wobbly and scratchy, crooked simplified shapes with a little playful exaggeration, every edge wobbly and loopy, even hard objects like phones, cups, doors and tables, drawn with the same scribbled line as hair and fur, outlines only, deliberately unfinished, as if dashed off in under a minute, black lines on white, with no text or lettering anywhere. The reference sheet only shows the drawing style; its subjects are not part of this picture. Draw only this:",
   brush: "bold black brush ink drawing, thick expressive dry brush strokes, few simple shapes, flat black ink on plain white paper, no background color, modern hand drawn editorial illustration, lots of empty space, no color, no text, no letters, no signature",
   // Line is drawn by FLUX.2 [klein] with two public domain Caldecott drawings as references (worker/public/refs).
   line: "a loose lively pen and ink line drawing in the style of the reference drawings: quick confident nib lines, a little scratchy, light and playful, black ink line only, no shading washes, the subject small with most of the plain white paper left empty, no background color, no color, no text, no letters, no signature. Draw only this, not the people or animals in the references:",
@@ -195,14 +198,14 @@ const REFS = {
 // Line and Ink are retired from the picker (they looked too old); their drawings stay stored.
 const PICKABLE = ["penwash", "brush", "watercolor"];
 const styleOf = (s) => (s === "pen" ? "penwash" : PICKABLE.includes(s) ? s : "penwash");
-// The scene writer also sees the word the poem was written for, so "mom" draws a mom (added 2026-12-11).
+// The scene writer also sees the word the poem grew from, so "mom" draws a mom. Simplified 2026-12-11 at Terence's ask.
 const SCENE_PROMPT = (h, w) => `Here is a short poem:
 
 ${h}
 
-It was written for someone who summed up their day as: "${w}". Use this only to understand who and what the poem is about.
+The poem grew from this word or phrase someone wrote: "${w}".
 
-Describe one simple picture for an illustrator to draw for it. Pick the single most telling moment the poem actually shows and get its action right, exactly as the poem has it. Draw what the poem is really about. If a person is in it, they are a grown adult unless the poem says otherwise; give their rough age. Keep their face out of sight in whichever way suits the moment: cropped close so only part of them shows, head bowed, hair falling over the face, the face hidden by something they hold, or turned away. Vary it; do not default to a whole figure seen from behind. Show only one or two things: no room, furniture, buildings or scenery beyond what the poem names, and lots of empty space around them. Nothing with writing on it: no paper, notes, cards, signs, labels, books or screens. Do not name feelings or symbols. One short sentence. Reply with the description only.`;
+Describe one simple picture for an illustrator to draw for it: the single most telling moment the poem shows, with its action exactly as the poem has it. People are adults unless the poem says otherwise, and their faces are not shown. One short sentence. Reply with the description only.`;
 
 async function describeScene(env, haiku, word) {
   const client = new Anthropic({ apiKey: env.JOURNAL_ANTHROPIC_KEY });
@@ -268,7 +271,7 @@ export class Journal extends DurableObject {
     for (const c of ["take TEXT", "take_status TEXT", "published INTEGER", "mode TEXT"]) try { this.sql.exec(`ALTER TABLE entries ADD COLUMN ${c}`); } catch (x) {}
     this.sql.exec(`CREATE TABLE IF NOT EXISTS images(key TEXT NOT NULL, style TEXT NOT NULL, status TEXT NOT NULL, image BLOB, error TEXT,
       PRIMARY KEY(key, style))`);
-    try { this.sql.exec("ALTER TABLE images ADD COLUMN made INTEGER"); } catch (x) {}
+    for (const c of ["made INTEGER", "model TEXT"]) try { this.sql.exec(`ALTER TABLE images ADD COLUMN ${c}`); } catch (x) {}
     // One handwritten copy of a poem per hand: an SVG path in its viewBox, as the phone wrote it.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS inks(key TEXT NOT NULL, hand TEXT NOT NULL, vb TEXT NOT NULL, d TEXT NOT NULL,
       tries INTEGER, ok INTEGER, made INTEGER, PRIMARY KEY(key, hand))`);
@@ -423,7 +426,7 @@ export class Journal extends DurableObject {
 
   list() {
     const rows = this.sql
-      .exec(`SELECT key, text, created_at, of, status, haiku, brief, version, decision, error, take, take_status, published, mode
+      .exec(`SELECT key, text, created_at, of, status, haiku, brief, version, decision, error, take, take_status, published, mode, scene
              FROM entries ORDER BY created_at DESC, key DESC`)
       .toArray();
     const pics = {};
@@ -434,13 +437,15 @@ export class Journal extends DurableObject {
       (inks[i.key] ??= []).push(i.hand);
       if (!i.tries) (unchecked[i.key] ??= []).push(i.hand); // shown, but Claude has not read it back yet
     }
-    for (const i of this.sql.exec("SELECT key, style, status, made, error FROM images").toArray()) {
+    const drawnBy = {};
+    for (const i of this.sql.exec("SELECT key, style, status, made, error, model FROM images").toArray()) {
+      if (i.model) (drawnBy[i.key] ??= {})[i.style] = i.model;
       (pics[i.key] ??= {})[i.style] = i.status;
       if (i.status === "failed" && i.error) (errs[i.key] ??= {})[i.style] = i.error;
       (made[i.key] ??= {})[i.style] = i.made || 0;
     }
     return rows.map((r) => ({ ...r, brief: r.brief ? JSON.parse(r.brief) : null, take: r.take ? JSON.parse(r.take) : null,
-      images: pics[r.key] || {}, image_v: made[r.key] || {}, image_err: errs[r.key] || {}, inks: inks[r.key] || [], inks_unchecked: unchecked[r.key] || [] }));
+      images: pics[r.key] || {}, image_v: made[r.key] || {}, image_err: errs[r.key] || {}, image_model: drawnBy[r.key] || {}, inks: inks[r.key] || [], inks_unchecked: unchecked[r.key] || [] }));
   }
 
   queueDrawing(key) {
@@ -515,7 +520,7 @@ export class Journal extends DurableObject {
         : await this.env.AI.run(IMAGE_MODEL, { prompt: `${STYLES[pic.style] ?? STYLES.penwash}. ${scene}`, steps: 8 });
       if (!out?.image) throw new Error("no image returned: " + JSON.stringify(out ?? null).slice(0, 200));
       const bytes = Uint8Array.from(atob(out.image), (c) => c.charCodeAt(0));
-      this.sql.exec("UPDATE images SET image = ?, status = 'done', error = NULL, made = ? WHERE key = ? AND style = ?", bytes.buffer, Date.now(), pic.key, pic.style);
+      this.sql.exec("UPDATE images SET image = ?, status = 'done', error = NULL, made = ?, model = ? WHERE key = ? AND style = ?", bytes.buffer, Date.now(), out.model || null, pic.key, pic.style);
     } catch (x) {
       this.sql.exec("UPDATE images SET status = 'failed', error = ? WHERE key = ? AND style = ?", String(x?.message ?? x).slice(0, 300), pic.key, pic.style);
     }
@@ -534,7 +539,7 @@ export class Journal extends DurableObject {
       form.append(`input_image_${i}`, new Blob([await r.arrayBuffer()], { type: "image/jpeg" }), path.split("/").pop());
     }
     const body = new Response(form);
-    return this.env.AI.run(REF_MODEL, { multipart: { body: body.body, contentType: body.headers.get("content-type") } });
+    return { ...(await this.env.AI.run(REF_MODEL, { multipart: { body: body.body, contentType: body.headers.get("content-type") } })), model: REF_MODEL.split("/").pop() };
   }
 
   // OpenAI's image model with the same reference sheet; JPEG keeps each drawing small enough for a database row.
@@ -554,7 +559,7 @@ export class Journal extends DurableObject {
     const res = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${this.env.OPENAI_API_KEY}` }, body: form });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`OpenAI ${res.status}: ${j.error?.message ?? "no answer"}`);
-    return { image: j.data?.[0]?.b64_json };
+    return { image: j.data?.[0]?.b64_json, model: OPENAI_MODEL };
   }
 
   async read(e) {
